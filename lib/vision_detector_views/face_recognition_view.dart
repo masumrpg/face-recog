@@ -26,6 +26,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
   bool _canProcess = true;
   bool _isBusy = false;
+  bool _ready = false;
   CustomPaint? _customPaint;
   String? _text;
   var _cameraLensDirection = CameraLensDirection.front;
@@ -40,8 +41,13 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   }
 
   Future<void> _init() async {
-    await _faceNet.loadModel();
-    await _buildGalleryFromAssets('assets/images/');
+    try {
+      await _faceNet.loadModel();
+      await _buildGalleryFromAssets('assets/images/');
+      _ready = true;
+    } catch (e) {
+      _text = 'Model load error: $e';
+    }
     if (mounted) setState(() {});
   }
 
@@ -57,7 +63,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   Widget build(BuildContext context) {
     return DetectorView(
       title: 'Face Recognition',
-      customPaint: _customPaint,
+      customPaint: _ready ? _customPaint : null,
       text: _text,
       onImage: (_) {}, // we use onImageWithCameraImage
       onImageWithCameraImage: _processImageWithCamera,
@@ -121,7 +127,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   }
 
   Future<void> _processImageWithCamera(InputImage inputImage, CameraImage cameraImage) async {
-    if (!_canProcess) return;
+    if (!_canProcess || !_ready || !_faceNet.isLoaded) return;
     if (_isBusy) return;
     _isBusy = true;
     setState(() => _text = '');

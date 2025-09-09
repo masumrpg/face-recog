@@ -8,9 +8,15 @@ class FaceNetService {
   late final int inputWidth;
   late final int inputHeight;
 
+  bool get isLoaded => _interpreter != null;
+
   Future<void> loadModel({String assetPath = 'assets/ml/facenet.tflite'}) async {
     if (_interpreter != null) return;
-    _interpreter = await Interpreter.fromAsset(assetPath);
+    try {
+      _interpreter = await Interpreter.fromAsset(assetPath);
+    } catch (e) {
+      throw StateError('Failed to load FaceNet model at $assetPath: $e');
+    }
     // Infer input tensor shape and type
     final inputTensor = _interpreter!.getInputTensor(0);
     final shape = inputTensor.shape;
