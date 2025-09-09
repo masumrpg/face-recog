@@ -13,11 +13,13 @@ class CameraView extends StatefulWidget {
       this.onCameraFeedReady,
       this.onDetectorViewModeChanged,
       this.onCameraLensDirectionChanged,
-      this.initialCameraLensDirection = CameraLensDirection.back})
+      this.initialCameraLensDirection = CameraLensDirection.back,
+      this.onImageWithCameraImage})
       : super(key: key);
 
   final CustomPaint? customPaint;
   final Function(InputImage inputImage) onImage;
+  final Function(InputImage inputImage, CameraImage cameraImage)? onImageWithCameraImage;
   final VoidCallback? onCameraFeedReady;
   final VoidCallback? onDetectorViewModeChanged;
   final Function(CameraLensDirection direction)? onCameraLensDirectionChanged;
@@ -314,6 +316,9 @@ class _CameraViewState extends State<CameraView> {
   void _processCameraImage(CameraImage image) {
     final inputImage = _inputImageFromCameraImage(image);
     if (inputImage == null) return;
+    if (widget.onImageWithCameraImage != null) {
+      widget.onImageWithCameraImage!(inputImage, image);
+    }
     widget.onImage(inputImage);
   }
 

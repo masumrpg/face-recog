@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'vision_detector_views/face_detector_view.dart';
+import 'vision_detector_views/face_recognition_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +37,8 @@ class Home extends StatelessWidget {
                   ExpansionTile(
                     title: const Text('Vision APIs'),
                     children: [
-                      CustomCard('Face Detection', FaceDetectorView())
+                      CustomCard('Face Detection', FaceDetectorView()),
+                      CustomCard('Face Recognition', FaceRecognitionView()),
                     ],
                   ),
                   SizedBox(
