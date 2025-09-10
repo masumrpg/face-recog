@@ -48,10 +48,18 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
   Future<void> _init() async {
     try {
+      print('Loading FaceNet model...');
       await _faceNet.loadModel();
+      print('FaceNet model loaded successfully');
+      
+      print('Building gallery from assets...');
       await _buildGalleryFromAssets('assets/images/');
+      print('Gallery built with ${_gallery.length} entries: ${_gallery.keys.toList()}');
+      
       _ready = true;
+      _text = 'Ready - Gallery: ${_gallery.length} faces loaded';
     } catch (e) {
+      print('Init error: $e');
       _text = 'Model load error: $e';
     }
     if (mounted) setState(() {});
@@ -85,13 +93,22 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   Future<void> _buildGalleryFromAssets(String prefix) async {
     if (!_faceNet.isLoaded) return;
     final assets = await _assetImagesUnder(prefix);
+    print('Loading gallery from assets: ${assets.length} images found');
+    
     for (final path in assets) {
       try {
+        print('Processing: $path');
         final bytes = await rootBundle.load(path);
         final file = await bytes.buffer.asUint8List().writeToTemp(p.basename(path));
         final input = InputImage.fromFilePath(file.path);
         final faces = await _faceDetector.processImage(input);
-        if (faces.isEmpty) continue;
+        
+        if (faces.isEmpty) {
+          print('No faces found in: $path');
+          continue;
+        }
+        
+        print('Found ${faces.length} faces in: $path');
         faces.sort((a, b) =>
             (b.boundingBox.width * b.boundingBox.height).compareTo(a.boundingBox.width * a.boundingBox.height));
         final face = faces.first;
@@ -111,13 +128,15 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         try {
           emb = _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
         } catch (e) {
+          print('FaceNet error for $path: $e');
           _text = 'FaceNet not ready: $e';
           break;
         }
         final label = path.fileStem();
         _gallery[label] = emb;
-      } catch (_) {
-        // ignore
+        print('Successfully added to gallery: $label');
+      } catch (e) {
+        print('Error processing $path: $e');
       }
     }
   }
@@ -186,8 +205,9 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         );
         final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
         final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
-        final label = _gallery.nearestLabel(emb, threshold: 1.0);
+        final label = _gallery.nearestLabel(emb, threshold: 1.5);
         final dist = _gallery.containsKey(label) ? _l2(emb, _gallery[label]!) : double.infinity;
+        print('Face detected - Label: $label, Distance: $dist, Gallery size: ${_gallery.length}');
         results.add(RecognitionResult(face: f, label: label, distance: dist));
       }
 
@@ -233,8 +253,11 @@ Future<List<String>> _assetImagesUnder(String prefix) async {
   final keys = manifestMap.keys
       .where((k) => k.startsWith(prefix))
       .where((k) => k.endsWith('.jpg') || k.endsWith('.jpeg') || k.endsWith('.png') || k.endsWith('.webp'))
+      // Filter hanya gambar wajah yang relevan
+      .where((k) => k.contains('face') || k.contains('masum') || k.contains('friends'))
       .toList();
   keys.sort();
+  print('Filtered face images: $keys');
   return keys;
 }
 
@@ -260,17 +283,28 @@ extension on Uint8List {
 
 
 extension on Map<String, List<double>> {
-  String nearestLabel(List<double> emb, {double threshold = 1.0}) {
+  String nearestLabel(List<double> emb, {double threshold = 1.5}) {
+    if (isEmpty) {
+      print('Gallery is empty, returning Unknown');
+      return 'Unknown';
+    }
+    
     String bestLabel = 'Unknown';
     double bestDist = double.infinity;
+    print('Matching against ${length} gallery entries:');
     forEach((label, ref) {
       final d = _l2(emb, ref);
+      print('  $label: distance = $d');
       if (d < bestDist) {
         bestDist = d;
         bestLabel = label;
       }
     });
-    if (bestDist > threshold) return 'Unknown';
+    print('Best match: $bestLabel (distance: $bestDist, threshold: $threshold)');
+    if (bestDist > threshold) {
+      print('Distance exceeds threshold, returning Unknown');
+      return 'Unknown';
+    }
     return bestLabel;
   }
 }

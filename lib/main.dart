@@ -34,13 +34,8 @@ class Home extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 16),
               child: Column(
                 children: [
-                  ExpansionTile(
-                    title: const Text('Vision APIs'),
-                    children: [
-                      CustomCard('Face Detection', FaceDetectorView()),
-                      CustomCard('Face Recognition', FaceRecognitionView()),
-                    ],
-                  ),
+                  CustomCard('Face Detection', FaceDetectorView()),
+                  CustomCard('Face Recognition', FaceRecognitionView()),
                   SizedBox(
                     height: 20,
                   ),
