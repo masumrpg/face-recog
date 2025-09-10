@@ -102,8 +102,6 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
   // Gallery: label -> embedding (support for multiple samples per person)
   final Map<String, List<double>> _gallery = {};
-  final Map<String, List<List<double>>> _multiGallery =
-      {}; // Future: multiple samples per person
 
   // Memory optimization: frame skipping and caching
   int _frameCount = 0;
