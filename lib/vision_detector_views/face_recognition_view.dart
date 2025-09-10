@@ -1,16 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../services/facenet_service.dart';
+import '../services/face_storage_service.dart';
 import 'detector_view.dart';
 import 'image_utils.dart';
 import 'painters/face_recognition_painter.dart';
@@ -25,30 +21,30 @@ class FaceRecognitionView extends StatefulWidget {
 class FaceRecognitionConfig {
   // PENGATURAN UTAMA - MUDAH DISESUAIKAN
 
-  // 1. THRESHOLD PENGENALAN WAJAH
+  // 1. THRESHOLD PENGENALAN WAJAH (untuk cosine distance 0-2 range)
   // Semakin KECIL = semakin KETAT (lebih sulit mengenali)
   // Semakin BESAR = semakin LONGGAR (lebih mudah mengenali)
-  // Nilai yang disarankan: 1.2 - 1.6
-  static const double RECOGNITION_THRESHOLD = 1.4;
+  // Nilai yang disarankan untuk cosine: 0.4 - 0.6
+  static const double RECOGNITION_THRESHOLD = 0.6; // Cocok untuk cosine distance
 
   // 2. JARAK DETEKSI WAJAH
   // Semakin KECIL = bisa deteksi dari jarak LEBIH JAUH
   // Semakin BESAR = hanya deteksi dari jarak DEKAT
   // Nilai yang disarankan: 2000 (jauh) - 8000 (dekat)
-  static const double MIN_FACE_AREA = 2000; // Untuk jarak lebih jauh
+  static const double MIN_FACE_AREA = 1000; // Untuk jarak lebih jauh
 
-  // 3. TINGKAT CONFIDENCE
+  // 3. TINGKAT CONFIDENCE (untuk cosine distance)
   // High confidence: wajah sangat mirip
-  static const double HIGH_CONFIDENCE = 1.0;
+  static const double HIGH_CONFIDENCE = 0.3; // Sangat mirip
   // Medium confidence: wajah cukup mirip
-  static const double MEDIUM_CONFIDENCE = 1.2;
+  static const double MEDIUM_CONFIDENCE = 0.45; // Cukup mirip
 
   // 4. SAFETY THRESHOLD
   // Batas aman untuk mencegah false positive
-  static const double SAFETY_THRESHOLD = 1.2;
+  static const double SAFETY_THRESHOLD = 0.55;
 
   // 5. EXPAND PERCENTAGE (untuk area deteksi yang lebih luas)
-  static const double EXPAND_PERCENTAGE = 0.5; // 50% expansion
+  static const double EXPAND_PERCENTAGE = 0.3; // 30% expansion
 
   // PANDUAN PENGATURAN:
   // - Untuk jarak lebih jauh: kurangi MIN_FACE_AREA ke 2000-2500
@@ -114,6 +110,21 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     super.initState();
     _init();
   }
+  
+  Future<void> _loadRegisteredFacesFromStorage() async {
+    try {
+      final loadedFaces = FaceStorageService.getAllFaceEmbeddings();
+      
+      _gallery.clear(); // Clear any existing data
+      _gallery.addAll(loadedFaces);
+      
+      print('Loaded ${loadedFaces.length} registered faces from Hive storage');
+      print('Registered faces: ${loadedFaces.keys.toList()}');
+    } catch (e) {
+      print('Error loading registered faces: $e');
+      _gallery.clear();
+    }
+  }
 
   Future<void> _init() async {
     try {
@@ -121,23 +132,15 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
       await _faceNet.loadModel();
       print('FaceNet model loaded successfully');
 
-      print('Building gallery from assets...');
-      await _buildGalleryFromAssets('assets/images/');
-      print('Gallery built with ${_gallery.length} entries: ${_gallery.keys.toList()}');
+      // Only load registered faces from storage, no assets
+      await _loadRegisteredFacesFromStorage();
+      print('Gallery loaded with ${_gallery.length} registered faces: ${_gallery.keys.toList()}');
       print(FaceRecognitionConfig.getCurrentConfig());
-      print('\n=== CARA MENGUBAH PENGATURAN ===');
-      print('1. Untuk JARAK LEBIH JAUH: ubah MIN_FACE_AREA ke 2000-2500');
-      print(
-          '2. Untuk PENGENALAN LEBIH MUDAH: ubah RECOGNITION_THRESHOLD ke 1.5-1.6');
-      print(
-          '3. Untuk PENGENALAN LEBIH KETAT: ubah RECOGNITION_THRESHOLD ke 1.2-1.3');
-      print(
-          '4. Edit file: FaceRecognitionConfig class di face_recognition_view.dart');
-      print('===============================\n');
 
       _ready = true;
-      _text =
-          'Ready - Gallery: ${_gallery.length} faces loaded. Deteksi jarak jauh: ON (min area: ${FaceRecognitionConfig.MIN_FACE_AREA})';
+      _text = _gallery.isEmpty 
+          ? 'Ready - No registered faces. Please register faces first.'
+          : 'Ready - Gallery: ${_gallery.length} registered faces loaded. Deteksi jarak jauh: ON (min area: ${FaceRecognitionConfig.MIN_FACE_AREA})';
     } catch (e) {
       print('Init error: $e');
       _text = 'Model load error: $e';
@@ -159,9 +162,25 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_ready) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Face Recognition')),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text(_text ?? 'Loading...'),
+            ],
+          ),
+        ),
+      );
+    }
+
     return DetectorView(
       title: 'Face Recognition',
-      customPaint: _ready ? _customPaint : null,
+      customPaint: _customPaint,
       text: _text,
       onImage: (_) {}, // we use onImageWithCameraImage
       onImageWithCameraImage: _processImageWithCamera,
@@ -170,77 +189,9 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     );
   }
 
-  Future<void> _buildGalleryFromAssets(String prefix) async {
-    if (!_faceNet.isLoaded) return;
-    final assets = await _assetImagesUnder(prefix);
-    print('Loading gallery from assets: ${assets.length} images found');
 
-    for (final path in assets) {
-      try {
-        print('Processing: $path');
-        final bytes = await rootBundle.load(path);
-        final file = await bytes.buffer.asUint8List().writeToTemp(p.basename(path));
-        final input = InputImage.fromFilePath(file.path);
-        final faces = await _faceDetector.processImage(input);
 
-        if (faces.isEmpty) {
-          print('No faces found in: $path');
-          continue;
-        }
 
-        print('Found ${faces.length} faces in: $path');
-        faces.sort((a, b) =>
-            (b.boundingBox.width * b.boundingBox.height).compareTo(a.boundingBox.width * a.boundingBox.height));
-        final face = faces.first;
-        final imgBytes = await File(file.path).readAsBytes();
-        final decoded = await _decodeUiImage(imgBytes);
-        final baseRect = face.boundingBox;
-        final inflateBy = math.min(baseRect.width, baseRect.height) * 0.1;
-        final rect = baseRect.inflate(inflateBy);
-        final cropRect = Rect.fromLTWH(
-          rect.left.clamp(0.0, decoded.width.toDouble()),
-          rect.top.clamp(0.0, decoded.height.toDouble()),
-          (rect.width).clamp(1.0, decoded.width.toDouble()),
-          (rect.height).clamp(1.0, decoded.height.toDouble()),
-        );
-        final rgb = await _cropUiImageToRgb(decoded, cropRect);
-        List<double> emb;
-        try {
-          emb = _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
-        } catch (e) {
-          print('FaceNet error for $path: $e');
-          _text = 'FaceNet not ready: $e';
-          break;
-        }
-        final label = path.fileStem();
-        _gallery[label] = emb;
-        print('Successfully added to gallery: $label');
-      } catch (e) {
-        print('Error processing $path: $e');
-      }
-    }
-  }
-
-  Future<RgbImage> _cropUiImageToRgb(ui.Image image, Rect crop) async {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final src = ui.Rect.fromLTWH(crop.left, crop.top, crop.width, crop.height);
-    final dst = ui.Rect.fromLTWH(0, 0, crop.width, crop.height);
-    final paint = Paint();
-    canvas.drawImageRect(image, src, dst, paint);
-    final picture = recorder.endRecording();
-    final img = await picture.toImage(dst.width.toInt(), dst.height.toInt());
-    final byteData = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-    final rgba = byteData!.buffer.asUint8List();
-    final rgb = Uint8List(img.width * img.height * 3);
-    int o = 0;
-    for (int i = 0; i < rgba.length; i += 4) {
-      rgb[o++] = rgba[i];
-      rgb[o++] = rgba[i + 1];
-      rgb[o++] = rgba[i + 2];
-    }
-    return RgbImage(rgb, img.width, img.height);
-  }
 
   Future<void> _processImageWithCamera(InputImage inputImage, CameraImage cameraImage) async {
     if (!_canProcess || !_ready || !_faceNet.isLoaded) return;
@@ -277,11 +228,17 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         final rect = baseRect.inflate(inflateBy);
         // Map rect to rotated RGB coordinate space
         final mapped = ImageUtils.mapRectToRotation(rect, meta.size.width.toInt(), meta.size.height.toInt(), rotation);
+        
+        // Ensure square crop to prevent stretching
+        final size = math.min(mapped.width, mapped.height);
+        final centerX = mapped.left + mapped.width / 2;
+        final centerY = mapped.top + mapped.height / 2;
+        
         final crop = Rect.fromLTWH(
-          mapped.left.clamp(0.0, rgbInfo.width.toDouble()),
-          mapped.top.clamp(0.0, rgbInfo.height.toDouble()),
-          mapped.width.clamp(1.0, rgbInfo.width.toDouble()),
-          mapped.height.clamp(1.0, rgbInfo.height.toDouble()),
+          (centerX - size / 2).clamp(0.0, rgbInfo.width.toDouble() - size),
+          (centerY - size / 2).clamp(0.0, rgbInfo.height.toDouble() - size),
+          size.clamp(1.0, rgbInfo.width.toDouble()),
+          size.clamp(1.0, rgbInfo.height.toDouble()),
         );
         final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
         final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
@@ -320,9 +277,22 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
             _cameraLensDirection,
           ),
         );
+        
+        // Update text with recognition results
+         final recognizedFaces = results.where((r) => r.label != 'Unknown').length;
+         final totalFaces = results.length;
+         _text = 'Faces: $totalFaces, Recognized: $recognizedFaces';
+         
+         if (recognizedFaces > 0) {
+           final names = results
+               .where((r) => r.label != 'Unknown')
+               .map((r) => '${r.label} (${(100 - r.distance * 50).round()}%)')
+               .join(', ');
+           _text = (_text ?? '') + '\n$names';
+         }
       } else {
         _customPaint = null;
-        _text = 'No faces';
+        _text = 'No faces detected';
       }
     } catch (e) {
       // Handle memory errors gracefully
@@ -340,48 +310,10 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     if (mounted) setState(() {});
   }
 
-  Future<ui.Image> _decodeUiImage(Uint8List bytes) async {
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    return frame.image;
-  }
+
 }
 
-Future<List<String>> _assetImagesUnder(String prefix) async {
-  final manifestContent = await rootBundle.loadString('AssetManifest.json');
-  final Map<String, dynamic> manifestMap = json.decode(manifestContent);
-  final keys = manifestMap.keys
-      .where((k) => k.startsWith(prefix))
-      .where((k) => k.endsWith('.jpg') || k.endsWith('.jpeg') || k.endsWith('.png') || k.endsWith('.webp'))
-      // Filter hanya gambar wajah yang relevan
-      .where((k) =>
-          k.contains('face') ||
-          k.contains('masum') ||
-          k.contains('mezzi') ||
-          k.contains('ronaldo') ||
-          k.contains('friends'))
-      .toList();
-  keys.sort();
-  print('Filtered face images: $keys');
-  return keys;
-}
 
-extension on String {
-  String fileStem() {
-    final base = p.basename(this);
-    final i = base.lastIndexOf('.');
-    return i == -1 ? base : base.substring(0, i);
-  }
-}
-
-extension on Uint8List {
-  Future<File> writeToTemp(String filename) async {
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, filename));
-    await file.writeAsBytes(this, flush: true);
-    return file;
-  }
-}
 
 
 
@@ -399,8 +331,8 @@ extension on Map<String, List<double>> {
     double bestDist = double.infinity;
     print('Matching against ${length} gallery entries:');
     forEach((label, ref) {
-      final d = _l2(emb, ref);
-      print('  $label: distance = $d');
+      final d = _cosineDistance(emb, ref);
+      print('  $label: cosine distance = $d');
       if (d < bestDist) {
         bestDist = d;
         bestLabel = label;
@@ -438,6 +370,36 @@ extension on Map<String, List<double>> {
   }
 }
 
+// Normalize embedding vector to unit length
+List<double> _normalizeEmbedding(List<double> embedding) {
+  double norm = 0.0;
+  for (double val in embedding) {
+    norm += val * val;
+  }
+  norm = math.sqrt(norm);
+  
+  if (norm == 0.0) return embedding;
+  
+  return embedding.map((val) => val / norm).toList();
+}
+
+// Calculate cosine distance (better for face recognition)
+double _cosineDistance(List<double> a, List<double> b) {
+  // Normalize both embeddings
+  final normA = _normalizeEmbedding(a);
+  final normB = _normalizeEmbedding(b);
+  
+  double dotProduct = 0.0;
+  for (int i = 0; i < math.min(normA.length, normB.length); i++) {
+    dotProduct += normA[i] * normB[i];
+  }
+  
+  // Cosine distance = 1 - cosine similarity
+  // Range: 0 (identical) to 2 (opposite)
+  return 1.0 - dotProduct;
+}
+
+// Fallback L2 distance for compatibility
 double _l2(List<double> a, List<double> b) {
   double s = 0.0;
   for (int i = 0; i < math.min(a.length, b.length); i++) {
