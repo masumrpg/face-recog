@@ -101,11 +101,11 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
     }
   }
 
-  Future<void> _saveRegisteredFaces() async {
-    // This method is now handled by FaceStorageService.saveFaceData
-    // Keep for compatibility but actual saving is done in _registerFace
-    print('Face data is now saved directly via FaceStorageService');
-  }
+  // Future<void> _saveRegisteredFaces() async {
+  //   // This method is now handled by FaceStorageService.saveFaceData
+  //   // Keep for compatibility but actual saving is done in _registerFace
+  //   print('Face data is now saved directly via FaceStorageService');
+  // }
 
   Future<void> _pickImageFromGallery() async {
     try {
@@ -283,7 +283,7 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
         embedding,
         imagePath: _selectedImage!.path,
       );
-      
+
       // Reload registered faces to update UI
       await _loadRegisteredFaces();
 
@@ -352,7 +352,7 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
       try {
         await FaceStorageService.deleteFaceData(faceName);
         await _loadRegisteredFaces(); // Reload to update UI
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('"$faceName" deleted successfully')),
         );
