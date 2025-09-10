@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_commons/google_mlkit_commons.dart';
 
+import 'image_utils.dart';
+
 class CameraView extends StatefulWidget {
   CameraView(
       {Key? key,
@@ -66,6 +68,8 @@ class _CameraViewState extends State<CameraView> {
   @override
   void dispose() {
     _stopLiveFeed();
+    // Additional cleanup for memory optimization
+    ImageUtils.dispose();
     super.dispose();
   }
 
@@ -302,6 +306,9 @@ class _CameraViewState extends State<CameraView> {
     await _controller?.stopImageStream();
     await _controller?.dispose();
     _controller = null;
+    
+    // Clean up image processing buffers to prevent memory leaks
+    ImageUtils.dispose();
   }
 
   Future _switchLiveCamera() async {

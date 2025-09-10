@@ -33,6 +33,12 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
   // Gallery: label -> embedding
   final Map<String, List<double>> _gallery = {};
+  
+  // Memory optimization: frame skipping and caching
+  int _frameCount = 0;
+  static const int _frameSkipInterval = 3; // Process every 3rd frame
+  DateTime _lastProcessTime = DateTime.now();
+  static const int _minProcessInterval = 200; // Minimum 200ms between processing
 
   @override
   void initState() {
@@ -56,6 +62,10 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     _canProcess = false;
     _faceDetector.close();
     _faceNet.close();
+    
+    // Clean up image processing buffers
+    ImageUtils.dispose();
+    
     super.dispose();
   }
 
@@ -73,6 +83,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   }
 
   Future<void> _buildGalleryFromAssets(String prefix) async {
+    if (!_faceNet.isLoaded) return;
     final assets = await _assetImagesUnder(prefix);
     for (final path in assets) {
       try {
@@ -96,7 +107,13 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
           (rect.height).clamp(1.0, decoded.height.toDouble()),
         );
         final rgb = await _cropUiImageToRgb(decoded, cropRect);
-        final emb = _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
+        List<double> emb;
+        try {
+          emb = _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
+        } catch (e) {
+          _text = 'FaceNet not ready: $e';
+          break;
+        }
         final label = path.fileStem();
         _gallery[label] = emb;
       } catch (_) {
@@ -129,51 +146,74 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   Future<void> _processImageWithCamera(InputImage inputImage, CameraImage cameraImage) async {
     if (!_canProcess || !_ready || !_faceNet.isLoaded) return;
     if (_isBusy) return;
+    
+    // Memory optimization: skip frames to reduce processing load
+    _frameCount++;
+    final now = DateTime.now();
+    final timeSinceLastProcess = now.difference(_lastProcessTime).inMilliseconds;
+    
+    if (_frameCount % _frameSkipInterval != 0 || timeSinceLastProcess < _minProcessInterval) {
+      return; // Skip this frame
+    }
+    
+    _lastProcessTime = now;
     _isBusy = true;
     setState(() => _text = '');
 
-    final faces = await _faceDetector.processImage(inputImage);
-    final meta = inputImage.metadata;
-    if (meta?.size == null || meta?.rotation == null) {
-      _isBusy = false;
-      return;
-    }
+    try {
+      final faces = await _faceDetector.processImage(inputImage);
+      final meta = inputImage.metadata;
+      if (meta?.size == null || meta?.rotation == null) {
+        _isBusy = false;
+        return;
+      }
 
-    final rotation = meta!.rotation;
-    final rgbInfo = ImageUtils.cameraImageToRgb(cameraImage, rotation);
+      final rotation = meta!.rotation;
+      final rgbInfo = ImageUtils.cameraImageToRgb(cameraImage, rotation);
 
-    final List<RecognitionResult> results = [];
-    for (final f in faces) {
-      final baseRect = f.boundingBox;
-      final inflateBy = math.min(baseRect.width, baseRect.height) * 0.1;
-      final rect = baseRect.inflate(inflateBy);
-      // Map rect to rotated RGB coordinate space
-      final mapped = ImageUtils.mapRectToRotation(rect, meta.size.width.toInt(), meta.size.height.toInt(), rotation);
-      final crop = Rect.fromLTWH(
-        mapped.left.clamp(0.0, rgbInfo.width.toDouble()),
-        mapped.top.clamp(0.0, rgbInfo.height.toDouble()),
-        mapped.width.clamp(1.0, rgbInfo.width.toDouble()),
-        mapped.height.clamp(1.0, rgbInfo.height.toDouble()),
-      );
-      final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
-      final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
-      final label = _gallery.nearestLabel(emb, threshold: 1.0);
-      final dist = _gallery.containsKey(label) ? _l2(emb, _gallery[label]!) : double.infinity;
-      results.add(RecognitionResult(face: f, label: label, distance: dist));
-    }
+      final List<RecognitionResult> results = [];
+      for (final f in faces) {
+        final baseRect = f.boundingBox;
+        final inflateBy = math.min(baseRect.width, baseRect.height) * 0.1;
+        final rect = baseRect.inflate(inflateBy);
+        // Map rect to rotated RGB coordinate space
+        final mapped = ImageUtils.mapRectToRotation(rect, meta.size.width.toInt(), meta.size.height.toInt(), rotation);
+        final crop = Rect.fromLTWH(
+          mapped.left.clamp(0.0, rgbInfo.width.toDouble()),
+          mapped.top.clamp(0.0, rgbInfo.height.toDouble()),
+          mapped.width.clamp(1.0, rgbInfo.width.toDouble()),
+          mapped.height.clamp(1.0, rgbInfo.height.toDouble()),
+        );
+        final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
+        final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
+        final label = _gallery.nearestLabel(emb, threshold: 1.0);
+        final dist = _gallery.containsKey(label) ? _l2(emb, _gallery[label]!) : double.infinity;
+        results.add(RecognitionResult(face: f, label: label, distance: dist));
+      }
 
-    if (faces.isNotEmpty) {
-      _customPaint = CustomPaint(
-        painter: FaceRecognitionPainter(
-          results,
-          meta.size,
-          rotation,
-          _cameraLensDirection,
-        ),
-      );
-    } else {
+      if (faces.isNotEmpty) {
+        _customPaint = CustomPaint(
+          painter: FaceRecognitionPainter(
+            results,
+            meta.size,
+            rotation,
+            _cameraLensDirection,
+          ),
+        );
+      } else {
+        _customPaint = null;
+        _text = 'No faces';
+      }
+    } catch (e) {
+      // Handle memory errors gracefully
+      if (e.toString().contains('OutOfMemoryError') || e.toString().contains('allocation')) {
+        _text = 'Memory error: Reducing processing load...';
+        // Skip a few frames to reduce memory pressure
+        await Future.delayed(const Duration(milliseconds: 500));
+      } else {
+        _text = 'Processing error: $e';
+      }
       _customPaint = null;
-      _text = 'No faces';
     }
 
     _isBusy = false;

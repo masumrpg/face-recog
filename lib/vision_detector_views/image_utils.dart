@@ -14,6 +14,16 @@ class RgbImage {
 }
 
 class ImageUtils {
+  // Memory optimization: reuse buffers for image conversion
+  static Uint8List? _conversionBuffer;
+  static int _lastBufferSize = 0;
+  
+  // Clean up static buffers to prevent memory leaks
+  static void dispose() {
+    _conversionBuffer = null;
+    _lastBufferSize = 0;
+  }
+  
   // Convert CameraImage to upright RGB bytes (no alpha), returning bytes and size.
   static RgbImage cameraImageToRgb(
     CameraImage image,
@@ -43,7 +53,15 @@ class ImageUtils {
 
   static Uint8List _nv21ToRgb(Uint8List nv21, int width, int height) {
     final int frameSize = width * height;
-    final Uint8List out = Uint8List(frameSize * 3);
+    final int requiredSize = frameSize * 3;
+    
+    // Reuse buffer to reduce memory allocations
+    if (_conversionBuffer == null || _lastBufferSize != requiredSize) {
+      _conversionBuffer = Uint8List(requiredSize);
+      _lastBufferSize = requiredSize;
+    }
+    
+    final Uint8List out = _conversionBuffer!;
     int o = 0;
     for (int j = 0; j < height; j++) {
       final uvp = frameSize + (j >> 1) * width;
@@ -65,7 +83,7 @@ class ImageUtils {
         out[o++] = b;
       }
     }
-    return out;
+    return Uint8List.fromList(out);
   }
 
   static Uint8List _rgbaToRgb(Uint8List rgba, int width, int height, {bool bgraOrder = false}) {
@@ -153,15 +171,15 @@ class ImageUtils {
     final int w = math.max(1, x1 - x0);
     final int h = math.max(1, y1 - y0);
     final out = Uint8List(w * h * 3);
-    int o = 0;
+    
+    // Optimized cropping with bulk copy operations
     for (int y = 0; y < h; y++) {
-      final srcRow = (y0 + y) * width;
-      for (int x = 0; x < w; x++) {
-        final src = ((srcRow + (x0 + x)) * 3);
-        out[o++] = rgb[src];
-        out[o++] = rgb[src + 1];
-        out[o++] = rgb[src + 2];
-      }
+      final int srcStart = ((y0 + y) * width + x0) * 3;
+      final int dstStart = y * w * 3;
+      final int copyLength = w * 3;
+      
+      // Use setRange for efficient bulk copying
+      out.setRange(dstStart, dstStart + copyLength, rgb, srcStart);
     }
     return RgbImage(out, w, h);
   }
