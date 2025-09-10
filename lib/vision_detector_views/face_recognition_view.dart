@@ -20,6 +20,75 @@ class FaceRecognitionView extends StatefulWidget {
   State<FaceRecognitionView> createState() => _FaceRecognitionViewState();
 }
 
+// ===== KONFIGURASI FACE RECOGNITION =====
+// Kelas ini berisi semua pengaturan yang bisa disesuaikan untuk face recognition
+class FaceRecognitionConfig {
+  // PENGATURAN UTAMA - MUDAH DISESUAIKAN
+
+  // 1. THRESHOLD PENGENALAN WAJAH
+  // Semakin KECIL = semakin KETAT (lebih sulit mengenali)
+  // Semakin BESAR = semakin LONGGAR (lebih mudah mengenali)
+  // Nilai yang disarankan: 1.2 - 1.6
+  static const double RECOGNITION_THRESHOLD = 1.4;
+
+  // 2. JARAK DETEKSI WAJAH
+  // Semakin KECIL = bisa deteksi dari jarak LEBIH JAUH
+  // Semakin BESAR = hanya deteksi dari jarak DEKAT
+  // Nilai yang disarankan: 2000 (jauh) - 8000 (dekat)
+  static const double MIN_FACE_AREA = 2000; // Untuk jarak lebih jauh
+
+  // 3. TINGKAT CONFIDENCE
+  // High confidence: wajah sangat mirip
+  static const double HIGH_CONFIDENCE = 1.0;
+  // Medium confidence: wajah cukup mirip
+  static const double MEDIUM_CONFIDENCE = 1.2;
+
+  // 4. SAFETY THRESHOLD
+  // Batas aman untuk mencegah false positive
+  static const double SAFETY_THRESHOLD = 1.2;
+
+  // 5. EXPAND PERCENTAGE (untuk area deteksi yang lebih luas)
+  static const double EXPAND_PERCENTAGE = 0.5; // 50% expansion
+
+  // PANDUAN PENGATURAN:
+  // - Untuk jarak lebih jauh: kurangi MIN_FACE_AREA ke 2000-2500
+  // - Untuk pengenalan lebih sensitif: naikkan RECOGNITION_THRESHOLD ke 1.5-1.6
+  // - Untuk pengenalan lebih ketat: turunkan RECOGNITION_THRESHOLD ke 1.2-1.3
+
+  // PRESET KONFIGURASI SIAP PAKAI:
+
+  // Preset untuk jarak jauh (deteksi dari jauh)
+  static void setLongDistanceMode() {
+    // MIN_FACE_AREA = 2000; // Tidak bisa diubah karena const
+    // Gunakan: FaceRecognitionConfig.MIN_FACE_AREA = 2000 di kode
+  }
+
+  // Preset untuk akurasi tinggi (lebih ketat)
+  static void setHighAccuracyMode() {
+    // RECOGNITION_THRESHOLD = 1.2;
+    // Gunakan: FaceRecognitionConfig.RECOGNITION_THRESHOLD = 1.2 di kode
+  }
+
+  // Preset untuk deteksi mudah (lebih longgar)
+  static void setEasyDetectionMode() {
+    // RECOGNITION_THRESHOLD = 1.6;
+    // Gunakan: FaceRecognitionConfig.RECOGNITION_THRESHOLD = 1.6 di kode
+  }
+
+  // Fungsi untuk mendapatkan info konfigurasi saat ini
+  static String getCurrentConfig() {
+    return '''
+=== KONFIGURASI SAAT INI ===
+Threshold: $RECOGNITION_THRESHOLD
+Min Face Area: $MIN_FACE_AREA
+High Confidence: < $HIGH_CONFIDENCE
+Medium Confidence: $HIGH_CONFIDENCE - $MEDIUM_CONFIDENCE
+Safety Threshold: $SAFETY_THRESHOLD
+========================''';
+  }
+}
+// ==========================================
+
 class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   final FaceDetector _faceDetector = FaceDetector(options: FaceDetectorOptions());
   final FaceNetService _faceNet = FaceNetService();
@@ -31,9 +100,11 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   String? _text;
   var _cameraLensDirection = CameraLensDirection.front;
 
-  // Gallery: label -> embedding
+  // Gallery: label -> embedding (support for multiple samples per person)
   final Map<String, List<double>> _gallery = {};
-  
+  final Map<String, List<List<double>>> _multiGallery =
+      {}; // Future: multiple samples per person
+
   // Memory optimization: frame skipping and caching
   int _frameCount = 0;
   static const int _frameSkipInterval = 3; // Process every 3rd frame
@@ -51,13 +122,24 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
       print('Loading FaceNet model...');
       await _faceNet.loadModel();
       print('FaceNet model loaded successfully');
-      
+
       print('Building gallery from assets...');
       await _buildGalleryFromAssets('assets/images/');
       print('Gallery built with ${_gallery.length} entries: ${_gallery.keys.toList()}');
-      
+      print(FaceRecognitionConfig.getCurrentConfig());
+      print('\n=== CARA MENGUBAH PENGATURAN ===');
+      print('1. Untuk JARAK LEBIH JAUH: ubah MIN_FACE_AREA ke 2000-2500');
+      print(
+          '2. Untuk PENGENALAN LEBIH MUDAH: ubah RECOGNITION_THRESHOLD ke 1.5-1.6');
+      print(
+          '3. Untuk PENGENALAN LEBIH KETAT: ubah RECOGNITION_THRESHOLD ke 1.2-1.3');
+      print(
+          '4. Edit file: FaceRecognitionConfig class di face_recognition_view.dart');
+      print('===============================\n');
+
       _ready = true;
-      _text = 'Ready - Gallery: ${_gallery.length} faces loaded';
+      _text =
+          'Ready - Gallery: ${_gallery.length} faces loaded. Deteksi jarak jauh: ON (min area: ${FaceRecognitionConfig.MIN_FACE_AREA})';
     } catch (e) {
       print('Init error: $e');
       _text = 'Model load error: $e';
@@ -70,10 +152,10 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     _canProcess = false;
     _faceDetector.close();
     _faceNet.close();
-    
+
     // Clean up image processing buffers
     ImageUtils.dispose();
-    
+
     super.dispose();
   }
 
@@ -94,7 +176,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     if (!_faceNet.isLoaded) return;
     final assets = await _assetImagesUnder(prefix);
     print('Loading gallery from assets: ${assets.length} images found');
-    
+
     for (final path in assets) {
       try {
         print('Processing: $path');
@@ -102,12 +184,12 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         final file = await bytes.buffer.asUint8List().writeToTemp(p.basename(path));
         final input = InputImage.fromFilePath(file.path);
         final faces = await _faceDetector.processImage(input);
-        
+
         if (faces.isEmpty) {
           print('No faces found in: $path');
           continue;
         }
-        
+
         print('Found ${faces.length} faces in: $path');
         faces.sort((a, b) =>
             (b.boundingBox.width * b.boundingBox.height).compareTo(a.boundingBox.width * a.boundingBox.height));
@@ -165,16 +247,16 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
   Future<void> _processImageWithCamera(InputImage inputImage, CameraImage cameraImage) async {
     if (!_canProcess || !_ready || !_faceNet.isLoaded) return;
     if (_isBusy) return;
-    
+
     // Memory optimization: skip frames to reduce processing load
     _frameCount++;
     final now = DateTime.now();
     final timeSinceLastProcess = now.difference(_lastProcessTime).inMilliseconds;
-    
+
     if (_frameCount % _frameSkipInterval != 0 || timeSinceLastProcess < _minProcessInterval) {
       return; // Skip this frame
     }
-    
+
     _lastProcessTime = now;
     _isBusy = true;
     setState(() => _text = '');
@@ -205,9 +287,29 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         );
         final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
         final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
-        final label = _gallery.nearestLabel(emb, threshold: 1.5);
-        final dist = _gallery.containsKey(label) ? _l2(emb, _gallery[label]!) : double.infinity;
-        print('Face detected - Label: $label, Distance: $dist, Gallery size: ${_gallery.length}');
+        // Validasi kualitas wajah berdasarkan ukuran
+        final faceArea = f.boundingBox.width * f.boundingBox.height;
+        if (faceArea < FaceRecognitionConfig.MIN_FACE_AREA) {
+          // Skip wajah yang terlalu kecil
+          print(
+              'Face too small (area: $faceArea, min: ${FaceRecognitionConfig.MIN_FACE_AREA}), skipping...');
+          continue;
+        }
+
+        final label = _gallery.nearestLabel(emb,
+            threshold: FaceRecognitionConfig.RECOGNITION_THRESHOLD);
+        final dist = _gallery.containsKey(label)
+            ? _l2(emb, _gallery[label]!)
+            : double.infinity;
+        final confidence = dist < FaceRecognitionConfig.RECOGNITION_THRESHOLD
+            ? ((FaceRecognitionConfig.RECOGNITION_THRESHOLD - dist) /
+                    FaceRecognitionConfig.RECOGNITION_THRESHOLD *
+                    100)
+                .round()
+            : 0;
+
+        print(
+            'Face detected - Label: $label, Distance: $dist, Confidence: $confidence%, Face area: $faceArea');
         results.add(RecognitionResult(face: f, label: label, distance: dist));
       }
 
@@ -254,7 +356,12 @@ Future<List<String>> _assetImagesUnder(String prefix) async {
       .where((k) => k.startsWith(prefix))
       .where((k) => k.endsWith('.jpg') || k.endsWith('.jpeg') || k.endsWith('.png') || k.endsWith('.webp'))
       // Filter hanya gambar wajah yang relevan
-      .where((k) => k.contains('face') || k.contains('masum') || k.contains('friends'))
+      .where((k) =>
+          k.contains('face') ||
+          k.contains('masum') ||
+          k.contains('mezzi') ||
+          k.contains('ronaldo') ||
+          k.contains('friends'))
       .toList();
   keys.sort();
   print('Filtered face images: $keys');
@@ -279,16 +386,17 @@ extension on Uint8List {
 }
 
 
- 
+
 
 
 extension on Map<String, List<double>> {
-  String nearestLabel(List<double> emb, {double threshold = 1.5}) {
+  String nearestLabel(List<double> emb,
+      {double threshold = FaceRecognitionConfig.RECOGNITION_THRESHOLD}) {
     if (isEmpty) {
       print('Gallery is empty, returning Unknown');
       return 'Unknown';
     }
-    
+
     String bestLabel = 'Unknown';
     double bestDist = double.infinity;
     print('Matching against ${length} gallery entries:');
@@ -300,11 +408,34 @@ extension on Map<String, List<double>> {
         bestLabel = label;
       }
     });
-    print('Best match: $bestLabel (distance: $bestDist, threshold: $threshold)');
+
+    // Multiple threshold system untuk precision yang lebih baik
+    String confidenceLevel;
+    if (bestDist <= FaceRecognitionConfig.HIGH_CONFIDENCE) {
+      confidenceLevel = 'High';
+    } else if (bestDist <= FaceRecognitionConfig.MEDIUM_CONFIDENCE) {
+      confidenceLevel = 'Medium';
+    } else if (bestDist <= threshold) {
+      confidenceLevel = 'Low';
+    } else {
+      confidenceLevel = 'None';
+      bestLabel = 'Unknown';
+    }
+
+    print(
+        'Best match: $bestLabel (distance: $bestDist, confidence: $confidenceLevel, threshold: $threshold)');
+
     if (bestDist > threshold) {
       print('Distance exceeds threshold, returning Unknown');
       return 'Unknown';
     }
+
+    // Tambahan validasi: jika confidence rendah, return Unknown
+    if (bestDist > FaceRecognitionConfig.SAFETY_THRESHOLD) {
+      print('Low confidence match, returning Unknown for safety');
+      return 'Unknown';
+    }
+
     return bestLabel;
   }
 }
