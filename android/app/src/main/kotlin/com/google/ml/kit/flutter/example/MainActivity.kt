@@ -1,4 +1,4 @@
-package com.google.ml.kit.flutter.example
+package com.google.face.recog
 
 import io.flutter.embedding.android.FlutterActivity
 

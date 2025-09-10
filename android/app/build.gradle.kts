@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.google.ml.kit.flutter.example"
+    namespace = "com.google.face.recog"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
 
@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.google.ml.kit.flutter.example"
+        applicationId = "com.google.face.recog"
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
