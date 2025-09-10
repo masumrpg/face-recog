@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -11,7 +10,6 @@ import 'package:camera/camera.dart';
 
 import '../services/facenet_service.dart';
 import '../services/face_storage_service.dart';
-import '../models/face_data.dart';
 import 'painters/face_detector_painter.dart';
 
 class FaceRegistrationView extends StatefulWidget {
