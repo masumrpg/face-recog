@@ -11,6 +11,7 @@ import 'package:camera/camera.dart';
 import '../services/facenet_service.dart';
 import '../services/face_storage_service.dart';
 import 'painters/face_detector_painter.dart';
+import 'painters/face_image_painter.dart';
 
 class FaceRegistrationView extends StatefulWidget {
   @override
@@ -550,38 +551,72 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
                         ),
                       ),
                       SizedBox(height: 8),
-                      Container(
-                          height: 200,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.grey),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Stack(
-                              children: [
-                                Image.file(
-                                  _selectedImage!,
-                                  fit: BoxFit.contain,
-                                  width: double.infinity,
-                                  height: double.infinity,
-                                ),
-                                if (_detectedFaces != null && _detectedFaces!.isNotEmpty && _imageSize != null)
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      painter: FaceDetectorPainter(
-                                        _detectedFaces!,
-                                        _imageSize!,
-                                        InputImageRotation.rotation0deg,
-                                        CameraLensDirection.back,
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final containerWidth = constraints.maxWidth;
+                          const containerHeight = 200.0;
+
+                          final imgW = _imageSize?.width ?? 0;
+                          final imgH = _imageSize?.height ?? 0;
+
+                          // Compute how the image is displayed inside the container with BoxFit.contain
+                          double displayW = containerWidth;
+                          double displayH = containerHeight;
+                          double dx = 0;
+                          double dy = 0;
+                          if (imgW > 0 && imgH > 0) {
+                            final imageAspect = imgW / imgH;
+                            final containerAspect = containerWidth / containerHeight;
+                            if (containerAspect > imageAspect) {
+                              // Height fits, pillarboxing left/right
+                              displayH = containerHeight;
+                              displayW = displayH * imageAspect;
+                              dx = (containerWidth - displayW) / 2;
+                              dy = 0;
+                            } else {
+                              // Width fits, letterboxing top/bottom
+                              displayW = containerWidth;
+                              displayH = displayW / imageAspect;
+                              dx = 0;
+                              dy = (containerHeight - displayH) / 2;
+                            }
+                          }
+
+                          final displayRect = Rect.fromLTWH(dx, dy, displayW, displayH);
+
+                          return Container(
+                            height: containerHeight,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: Colors.grey),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Stack(
+                                children: [
+                                  Image.file(
+                                    _selectedImage!,
+                                    fit: BoxFit.contain,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                  ),
+                                  if (_detectedFaces != null && _detectedFaces!.isNotEmpty && _imageSize != null)
+                                    Positioned.fill(
+                                      child: CustomPaint(
+                                        painter: FaceImagePainter(
+                                          _detectedFaces!,
+                                          _imageSize!,
+                                          displayRect,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
+                      ),
                       if (_detectedFaces != null && _detectedFaces!.isNotEmpty) ...[
                         SizedBox(height: 8),
                         Text(
