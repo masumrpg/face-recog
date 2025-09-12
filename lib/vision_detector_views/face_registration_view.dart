@@ -29,6 +29,8 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
   File? _selectedImage;
   List<Face>? _detectedFaces;
   List<Map<String, dynamic>> _registeredFaces = [];
+  // Threshold untuk mendeteksi duplikasi berdasarkan cosine distance
+  static const double _duplicateThreshold = 0.4;
 
   // Camera related variables
   CameraController? _cameraController;
@@ -265,7 +267,66 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
       );
 
       final rgb = await _cropUiImageToRgb(decoded, cropRect);
-      final embedding = _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
+      final embedding = await _faceNet.embedFromRgb(rgb.rgb, rgb.width, rgb.height);
+
+      // Cek kemungkinan duplikat berdasarkan embedding (cosine distance)
+      final existing = FaceStorageService.getAllFaceEmbeddings();
+      String? nearestLabel;
+      double nearestDist = double.infinity;
+      existing.forEach((label, emb) {
+        final d = _cosineDistance(embedding, emb);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestLabel = label;
+        }
+      });
+
+      if (nearestLabel != null && nearestDist <= _duplicateThreshold) {
+        final replace = await showDialog<bool>(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              title: Text('Possible Duplicate'),
+              content: Text(
+                  'Wajah ini mirip dengan "$nearestLabel" (jarak: ${nearestDist.toStringAsFixed(3)}).\n\nApakah Anda ingin mengganti data yang sudah ada?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text('Tidak'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text('Ganti'),
+                ),
+              ],
+            );
+          },
+        );
+
+        if (replace == true) {
+          await FaceStorageService.saveFaceData(
+            nearestLabel!,
+            embedding,
+            imagePath: _selectedImage!.path,
+          );
+          await _loadRegisteredFaces();
+          setState(() {
+            _isLoading = false;
+            _statusMessage = 'Data wajah "$nearestLabel" berhasil diganti.';
+            _selectedImage = null;
+            _detectedFaces = null;
+            _nameController.clear();
+          });
+          _showSuccessDialog();
+          return;
+        } else {
+          setState(() {
+            _isLoading = false;
+            _statusMessage = 'Registrasi dibatalkan (duplikat terdeteksi).';
+          });
+          return;
+        }
+      }
 
       // Save face data using Hive
       final name = _nameController.text.trim();
@@ -724,6 +785,25 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
       ),
     );
   }
+}
+
+// Util lokal untuk cosine distance (0 = identik, > lebih beda)
+double _cosineDistance(List<double> a, List<double> b) {
+  List<double> _norm(List<double> v) {
+    double s = 0.0;
+    for (final x in v) s += x * x;
+    final n = math.sqrt(s);
+    if (n == 0) return v;
+    return v.map((x) => x / n).toList();
+  }
+
+  final na = _norm(a);
+  final nb = _norm(b);
+  double dot = 0.0;
+  for (int i = 0; i < math.min(na.length, nb.length); i++) {
+    dot += na[i] * nb[i];
+  }
+  return 1.0 - dot;
 }
 
 class RgbImage {

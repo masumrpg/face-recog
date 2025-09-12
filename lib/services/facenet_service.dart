@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:io' show Platform;
 
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -7,6 +8,17 @@ class FaceNetService {
   Interpreter? _interpreter;
   late final int inputWidth;
   late final int inputHeight;
+  
+  // Hold onto delegates to prevent premature GC
+  Delegate? _gpuDelegate;
+  
+  // Track model path and acceleration mode
+  String? _modelAssetPath;
+  AccelerationMode _mode = AccelerationMode.cpu;
+
+  // Toggle to enable/disable Android GPU delegate usage.
+  // Some devices/models are not compatible and cause runtime errors.
+  static const bool kEnableAndroidGpu = false;
   
   // Memory optimization: reuse tensors
   List<List<List<List<double>>>>? _inputTensor;
@@ -20,10 +32,68 @@ class FaceNetService {
 
   Future<void> loadModel({String assetPath = 'assets/ml/facenet.tflite'}) async {
     if (_interpreter != null) return;
-    try {
-      _interpreter = await Interpreter.fromAsset(assetPath);
-    } catch (e) {
-      throw StateError('Failed to load FaceNet model at $assetPath: $e');
+    _modelAssetPath = assetPath;
+    // Robust fallback ladder: GPU -> NNAPI (Android) -> CPU
+    // GPU attempt
+    if (Platform.isAndroid && kEnableAndroidGpu) {
+      final gpuOptions = InterpreterOptions()..threads = 4;
+      try {
+        _gpuDelegate = GpuDelegateV2(options: GpuDelegateOptionsV2());
+        gpuOptions.addDelegate(_gpuDelegate!);
+        _interpreter = await Interpreter.fromAsset(assetPath, options: gpuOptions);
+        // Success on Android GPU
+        // ignore: avoid_print
+        print('FaceNet: Using GPU delegate (Android)');
+        _mode = AccelerationMode.gpu;
+      } catch (e) {
+        // Clean up and fall through
+        _gpuDelegate = null;
+        _interpreter = null;
+      }
+    } else if (Platform.isAndroid && !kEnableAndroidGpu) {
+      // ignore: avoid_print
+      print('FaceNet: Skipping Android GPU (disabled flag)');
+    } else if (Platform.isIOS) {
+      final gpuOptions = InterpreterOptions()..threads = 4;
+      try {
+        _gpuDelegate = GpuDelegate();
+        gpuOptions.addDelegate(_gpuDelegate!);
+        _interpreter = await Interpreter.fromAsset(assetPath, options: gpuOptions);
+        // Success on iOS Metal
+        // ignore: avoid_print
+        print('FaceNet: Using Metal GPU delegate (iOS)');
+        _mode = AccelerationMode.gpu;
+      } catch (e) {
+        _gpuDelegate = null;
+        _interpreter = null;
+      }
+    }
+
+    // If GPU path failed or was not attempted, try NNAPI on Android
+    if (_interpreter == null && Platform.isAndroid) {
+      final nnapiOptions = InterpreterOptions()..threads = 4;
+      try {
+        nnapiOptions.useNnApiForAndroid = true;
+        _interpreter = await Interpreter.fromAsset(assetPath, options: nnapiOptions);
+        // ignore: avoid_print
+        print('FaceNet: Using NNAPI (Android)');
+        _mode = AccelerationMode.nnapi;
+      } catch (e) {
+        _interpreter = null;
+      }
+    }
+
+    // Final fallback: pure CPU (XNNPACK)
+    if (_interpreter == null) {
+      try {
+        final cpuOptions = InterpreterOptions()..threads = 4;
+        _interpreter = await Interpreter.fromAsset(assetPath, options: cpuOptions);
+        // ignore: avoid_print
+        print('FaceNet: Using CPU (XNNPACK)');
+        _mode = AccelerationMode.cpu;
+      } catch (e) {
+        throw StateError('Failed to load FaceNet model at $assetPath: $e');
+      }
     }
     // Infer input tensor shape and type
     final inputTensor = _interpreter!.getInputTensor(0);
@@ -55,6 +125,8 @@ class FaceNetService {
   void close() {
     _interpreter?.close();
     _interpreter = null;
+    _gpuDelegate = null;
+    _mode = AccelerationMode.cpu;
     
     // Clean up pre-allocated tensors
     _inputTensor = null;
@@ -125,7 +197,7 @@ class FaceNetService {
   }
 
   // Compute embedding for cropped face RGB bytes
-  List<double> embedFromRgb(Uint8List rgbBytes, int width, int height) {
+  Future<List<double>> embedFromRgb(Uint8List rgbBytes, int width, int height) async {
     final interpreter = _interpreter;
     if (interpreter == null) {
       throw StateError('FaceNet interpreter not loaded');
@@ -149,14 +221,75 @@ class FaceNetService {
       for (int i = 0; i < e.length; i++) e[i] /= norm;
       return e;
     } catch (e) {
+      final msg = e.toString();
+      final isGpuInvokeIssue = msg.contains('TfLiteGpuDelegate') || msg.contains('ToTensorConverter') || msg.contains('failed to invoke');
+      final isNnapiIssue = msg.contains('NNAPI');
+
+      // If GPU failed at runtime, fall back and retry once
+      if (isGpuInvokeIssue && _mode == AccelerationMode.gpu) {
+        // ignore: avoid_print
+        print('FaceNet: GPU invocation failed, falling back... ($msg)');
+        await _recreateInterpreter(fallbackFrom: AccelerationMode.gpu);
+        return await embedFromRgb(rgbBytes, width, height);
+      }
+
+      // If NNAPI failed at runtime, fall back to CPU and retry
+      if (isNnapiIssue && _mode == AccelerationMode.nnapi) {
+        // ignore: avoid_print
+        print('FaceNet: NNAPI invocation failed, falling back to CPU...');
+        await _recreateInterpreter(fallbackFrom: AccelerationMode.nnapi);
+        return await embedFromRgb(rgbBytes, width, height);
+      }
+
       // Handle memory allocation failures gracefully
-      if (e.toString().contains('OutOfMemoryError') || e.toString().contains('allocation')) {
+      if (msg.contains('OutOfMemoryError') || msg.contains('allocation')) {
         // Force garbage collection and retry once
         _forceGarbageCollection();
         throw StateError('Memory allocation failed during face embedding: $e');
       }
       rethrow;
     }
+  }
+
+  Future<void> _recreateInterpreter({required AccelerationMode fallbackFrom}) async {
+    // Close existing interpreter and clear delegates
+    _interpreter?.close();
+    _interpreter = null;
+    _gpuDelegate = null;
+
+    final assetPath = _modelAssetPath ?? 'assets/ml/facenet.tflite';
+
+    // Step down depending on the source of failure
+    if (fallbackFrom == AccelerationMode.gpu && Platform.isAndroid) {
+      // Try NNAPI first on Android
+      try {
+        final options = InterpreterOptions()
+          ..threads = 4
+          ..useNnApiForAndroid = true;
+        _interpreter = await Interpreter.fromAsset(assetPath, options: options);
+        _mode = AccelerationMode.nnapi;
+        // ignore: avoid_print
+        print('FaceNet: Fallback to NNAPI');
+      } catch (_) {
+        // will fall through to CPU
+      }
+    }
+
+    // If still null, go CPU
+    if (_interpreter == null) {
+      final options = InterpreterOptions()..threads = 4;
+      _interpreter = await Interpreter.fromAsset(assetPath, options: options);
+      _mode = AccelerationMode.cpu;
+      // ignore: avoid_print
+      print('FaceNet: Fallback to CPU');
+    }
+
+    // Refresh tensor shapes and preallocate
+    final inputTensor = _interpreter!.getInputTensor(0);
+    final shape = inputTensor.shape;
+    inputHeight = shape[1];
+    inputWidth = shape[2];
+    _preallocateTensors();
   }
   
   // Force garbage collection to free up memory
@@ -174,3 +307,5 @@ class FaceNetService {
     }
   }
 }
+
+enum AccelerationMode { gpu, nnapi, cpu }

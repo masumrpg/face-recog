@@ -109,14 +109,14 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
     super.initState();
     _init();
   }
-  
+
   Future<void> _loadRegisteredFacesFromStorage() async {
     try {
       final loadedFaces = FaceStorageService.getAllFaceEmbeddings();
-      
+
       _gallery.clear(); // Clear any existing data
       _gallery.addAll(loadedFaces);
-      
+
       print('Loaded ${loadedFaces.length} registered faces from Hive storage');
       print('Registered faces: ${loadedFaces.keys.toList()}');
     } catch (e) {
@@ -137,7 +137,7 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
       print(FaceRecognitionConfig.getCurrentConfig());
 
       _ready = true;
-      _text = _gallery.isEmpty 
+      _text = _gallery.isEmpty
           ? 'Ready - No registered faces. Please register faces first.'
           : 'Ready - Gallery: ${_gallery.length} registered faces loaded. Deteksi jarak jauh: ON (min area: ${FaceRecognitionConfig.MIN_FACE_AREA})';
     } catch (e) {
@@ -227,12 +227,12 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
         final rect = baseRect.inflate(inflateBy);
         // Map rect to rotated RGB coordinate space
         final mapped = ImageUtils.mapRectToRotation(rect, meta.size.width.toInt(), meta.size.height.toInt(), rotation);
-        
+
         // Ensure square crop to prevent stretching
         final size = math.min(mapped.width, mapped.height);
         final centerX = mapped.left + mapped.width / 2;
         final centerY = mapped.top + mapped.height / 2;
-        
+
         final crop = Rect.fromLTWH(
           (centerX - size / 2).clamp(0.0, rgbInfo.width.toDouble() - size),
           (centerY - size / 2).clamp(0.0, rgbInfo.height.toDouble() - size),
@@ -240,7 +240,8 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
           size.clamp(1.0, rgbInfo.height.toDouble()),
         );
         final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
-        final emb = _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
+        final emb = await _faceNet.embedFromRgb(
+            cropped.rgb, cropped.width, cropped.height);
         // Validasi kualitas wajah berdasarkan ukuran
         final faceArea = f.boundingBox.width * f.boundingBox.height;
         if (faceArea < FaceRecognitionConfig.MIN_FACE_AREA) {
@@ -250,21 +251,27 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
           continue;
         }
 
-        final label = _gallery.nearestLabel(emb,
-            threshold: FaceRecognitionConfig.RECOGNITION_THRESHOLD);
-        final dist = _gallery.containsKey(label)
-            ? _l2(emb, _gallery[label]!)
+        final label = _gallery.nearestLabel(
+          emb,
+          threshold: FaceRecognitionConfig.RECOGNITION_THRESHOLD,
+        );
+        // Use cosine distance consistently for label, distance and confidence
+        final cosDist = _gallery.containsKey(label)
+            ? _cosineDistance(emb, _gallery[label]!)
             : double.infinity;
-        final confidence = dist < FaceRecognitionConfig.RECOGNITION_THRESHOLD
-            ? ((FaceRecognitionConfig.RECOGNITION_THRESHOLD - dist) /
-                    FaceRecognitionConfig.RECOGNITION_THRESHOLD *
+        final confidence = cosDist.isFinite &&
+                cosDist <= FaceRecognitionConfig.RECOGNITION_THRESHOLD
+            ? (((FaceRecognitionConfig.RECOGNITION_THRESHOLD - cosDist) /
+                        FaceRecognitionConfig.RECOGNITION_THRESHOLD) *
                     100)
+                .clamp(0, 100)
                 .round()
             : 0;
 
         print(
-            'Face detected - Label: $label, Distance: $dist, Confidence: $confidence%, Face area: $faceArea');
-        results.add(RecognitionResult(face: f, label: label, distance: dist));
+            'Face detected - Label: $label, Distance: $cosDist, Confidence: $confidence%, Face area: $faceArea');
+        results
+            .add(RecognitionResult(face: f, label: label, distance: cosDist));
       }
 
       if (faces.isNotEmpty) {
@@ -276,12 +283,12 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
             _cameraLensDirection,
           ),
         );
-        
+
         // Update text with recognition results
          final recognizedFaces = results.where((r) => r.label != 'Unknown').length;
          final totalFaces = results.length;
          _text = 'Faces: $totalFaces, Recognized: $recognizedFaces';
-         
+
          if (recognizedFaces > 0) {
            final names = results
                .where((r) => r.label != 'Unknown')
@@ -376,9 +383,9 @@ List<double> _normalizeEmbedding(List<double> embedding) {
     norm += val * val;
   }
   norm = math.sqrt(norm);
-  
+
   if (norm == 0.0) return embedding;
-  
+
   return embedding.map((val) => val / norm).toList();
 }
 
@@ -387,23 +394,23 @@ double _cosineDistance(List<double> a, List<double> b) {
   // Normalize both embeddings
   final normA = _normalizeEmbedding(a);
   final normB = _normalizeEmbedding(b);
-  
+
   double dotProduct = 0.0;
   for (int i = 0; i < math.min(normA.length, normB.length); i++) {
     dotProduct += normA[i] * normB[i];
   }
-  
+
   // Cosine distance = 1 - cosine similarity
   // Range: 0 (identical) to 2 (opposite)
   return 1.0 - dotProduct;
 }
 
 // Fallback L2 distance for compatibility
-double _l2(List<double> a, List<double> b) {
-  double s = 0.0;
-  for (int i = 0; i < math.min(a.length, b.length); i++) {
-    final d = a[i] - b[i];
-    s += d * d;
-  }
-  return math.sqrt(s);
-}
+// double _l2(List<double> a, List<double> b) {
+//   double s = 0.0;
+//   for (int i = 0; i < math.min(a.length, b.length); i++) {
+//     final d = a[i] - b[i];
+//     s += d * d;
+//   }
+//   return math.sqrt(s);
+// }

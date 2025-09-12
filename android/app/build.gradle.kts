@@ -25,6 +25,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {
@@ -36,6 +39,22 @@ android {
     aaptOptions {
         noCompress("tflite")  // Your model's file extension: "tflite", "lite", etc.
     }
+
+    packaging {
+        jniLibs {
+            // Keeps legacy packing behavior which helps avoid some ABI merge issues
+            useLegacyPackaging = true
+        }
+        resources {
+            // Avoid META-INF license duplicates from transitive deps
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/licenses/**"
+            )
+        }
+    }
 }
 
 dependencies {
@@ -44,6 +63,8 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.0")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.0")
     implementation("com.google.mlkit:text-recognition-korean:16.0.0")
+    // TensorFlow Lite GPU delegate for accelerated inference
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.12.0")
 }
 
 flutter {
