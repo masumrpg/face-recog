@@ -6,7 +6,7 @@ import 'services/face_storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize Hive database
   try {
     await FaceStorageService.init();
@@ -36,14 +36,14 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int _selectedIndex = 0;
   String _currentTitle = 'Face Recognition App';
-  
+
   final List<Widget> _pages = [
     HomeContent(),
     FaceDetectorView(),
     FaceRecognitionView(),
     FaceRegistrationView(),
   ];
-  
+
   final List<String> _titles = [
     'Face Recognition App',
     'Face Detection',
@@ -100,7 +100,7 @@ class _HomeState extends State<Home> {
                     ),
                   ),
                   Text(
-                    'ML Kit Demo App',
+                    'Face Recog',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 14,
@@ -176,7 +176,7 @@ class _HomeState extends State<Home> {
       body: _pages[_selectedIndex],
     );
   }
-  
+
   void _showAboutDialog() {
     showDialog(
       context: context,
