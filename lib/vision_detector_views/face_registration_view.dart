@@ -163,16 +163,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
     }
   }
 
-  void _toggleCamera() {
-    setState(() {
-      _showCamera = !_showCamera;
-      if (!_showCamera) {
-        _selectedImage = null;
-        _detectedFaces = null;
-      }
-    });
-  }
-
   Future<void> _detectFacesFromCamera() async {
     if (_cameraController == null || !_cameraController!.value.isInitialized) return;
 
@@ -468,19 +458,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
                     label: Text('Camera'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _isLoading ? null : _toggleCamera,
-                    icon: Icon(_showCamera ? Icons.close : Icons.videocam),
-                    label: Text(_showCamera ? 'Close' : 'Live'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _showCamera ? Colors.red : Colors.purple,
                       foregroundColor: Colors.white,
                       padding: EdgeInsets.symmetric(vertical: 12),
                     ),
