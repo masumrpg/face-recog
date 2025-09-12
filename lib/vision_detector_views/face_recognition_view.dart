@@ -45,6 +45,12 @@ class FaceRecognitionConfig {
   // 5. EXPAND PERCENTAGE (untuk area deteksi yang lebih luas)
   static const double EXPAND_PERCENTAGE = 0.3; // 30% expansion
 
+  // 6. ANGLE GATING (derajat)
+  // Maksimum kemiringan kepala yang diizinkan agar kualitas tetap baik
+  static const double MAX_YAW = 25.0;   // Kiri/kanan (Y)
+  static const double MAX_ROLL = 20.0;  // Miring samping (Z)
+  static const double MAX_PITCH = 25.0; // Atas/bawah (X)
+
   // PANDUAN PENGATURAN:
   // - Untuk jarak lebih jauh: kurangi MIN_FACE_AREA ke 2000-2500
   // - Untuk pengenalan lebih sensitif: naikkan RECOGNITION_THRESHOLD ke 1.5-1.6
@@ -79,6 +85,7 @@ Min Face Area: $MIN_FACE_AREA
 High Confidence: < $HIGH_CONFIDENCE
 Medium Confidence: $HIGH_CONFIDENCE - $MEDIUM_CONFIDENCE
 Safety Threshold: $SAFETY_THRESHOLD
+Max Yaw: $MAX_YAW, Max Roll: $MAX_ROLL, Max Pitch: $MAX_PITCH
 ========================''';
   }
 }
@@ -222,6 +229,18 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
       final List<RecognitionResult> results = [];
       for (final f in faces) {
+        // Angle gating menggunakan Euler angles dari ML Kit
+        final yaw = f.headEulerAngleY ?? 0.0;   // kiri/kanan
+        final roll = f.headEulerAngleZ ?? 0.0;  // miring samping
+        final pitch = f.headEulerAngleX ?? 0.0; // atas/bawah
+        if (yaw.abs() > FaceRecognitionConfig.MAX_YAW ||
+            roll.abs() > FaceRecognitionConfig.MAX_ROLL ||
+            pitch.abs() > FaceRecognitionConfig.MAX_PITCH) {
+          // Skip wajah dengan kemiringan berlebihan
+          print('Face skipped due to angle (yaw=$yaw, roll=$roll, pitch=$pitch)');
+          continue;
+        }
+
         final baseRect = f.boundingBox;
         final inflateBy = math.min(baseRect.width, baseRect.height) * 0.1;
         final rect = baseRect.inflate(inflateBy);
@@ -283,11 +302,12 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
             _cameraLensDirection,
           ),
         );
-
+        
         // Update text with recognition results
          final recognizedFaces = results.where((r) => r.label != 'Unknown').length;
          final totalFaces = results.length;
-         _text = 'Faces: $totalFaces, Recognized: $recognizedFaces';
+         final backend = _faceNet.accelerationMode.toString().split('.').last.toUpperCase();
+         _text = 'Faces: $totalFaces, Recognized: $recognizedFaces, Backend: $backend';
 
          if (recognizedFaces > 0) {
            final names = results

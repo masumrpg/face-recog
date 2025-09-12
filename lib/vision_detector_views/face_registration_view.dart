@@ -6,11 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:camera/camera.dart';
 
 import '../services/facenet_service.dart';
 import '../services/face_storage_service.dart';
-import 'painters/face_detector_painter.dart';
 import 'painters/face_image_painter.dart';
 
 class FaceRegistrationView extends StatefulWidget {
@@ -32,38 +30,15 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
   // Threshold untuk mendeteksi duplikasi berdasarkan cosine distance
   static const double _duplicateThreshold = 0.4;
 
-  // Camera related variables
-  CameraController? _cameraController;
-  List<CameraDescription>? _cameras;
-  bool _isCameraInitialized = false;
-  bool _showCamera = false;
+  // Live camera removed for registration
   Size? _imageSize;
+
 
   @override
   void initState() {
     super.initState();
     _initializeFaceNet();
     _loadRegisteredFaces();
-    _initializeCamera();
-  }
-
-  Future<void> _initializeCamera() async {
-    try {
-      _cameras = await availableCameras();
-      if (_cameras!.isNotEmpty) {
-        _cameraController = CameraController(
-          _cameras![1], // Front camera
-          ResolutionPreset.medium,
-          enableAudio: false,
-        );
-        await _cameraController!.initialize();
-        setState(() {
-          _isCameraInitialized = true;
-        });
-      }
-    } catch (e) {
-      print('Error initializing camera: $e');
-    }
   }
 
   Future<void> _initializeFaceNet() async {
@@ -118,9 +93,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
       );
 
       if (image != null) {
-        setState(() {
-          _showCamera = false;
-        });
         await _processSelectedImage(File(image.path));
       }
     } catch (e) {
@@ -138,9 +110,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
       );
 
       if (image != null) {
-        setState(() {
-          _showCamera = false;
-        });
         await _processSelectedImage(File(image.path));
       }
     } catch (e) {
@@ -150,41 +119,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
     }
   }
 
-  Future<void> _captureFromEmbeddedCamera() async {
-    if (_cameraController != null && _cameraController!.value.isInitialized) {
-      try {
-        final XFile image = await _cameraController!.takePicture();
-        setState(() {
-          _showCamera = false;
-        });
-        await _processSelectedImage(File(image.path));
-      } catch (e) {
-        setState(() {
-          _statusMessage = 'Error capturing image: $e';
-        });
-      }
-    }
-  }
-
-  Future<void> _detectFacesFromCamera() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized) return;
-
-    try {
-      final XFile image = await _cameraController!.takePicture();
-      final inputImage = InputImage.fromFilePath(image.path);
-      final faces = await _faceDetector.processImage(inputImage);
-
-      setState(() {
-        _detectedFaces = faces;
-        _imageSize = Size(
-          _cameraController!.value.previewSize!.height,
-          _cameraController!.value.previewSize!.width,
-        );
-      });
-    } catch (e) {
-      print('Error detecting faces from camera: $e');
-    }
-  }
 
   Future<void> _processSelectedImage(File imageFile) async {
     setState(() {
@@ -251,7 +185,22 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
     });
 
     try {
+      // If registering from multi-sample without selected image, use averaged embedding directly
+      // Multi-sample registration flow removed per request
+
       final face = _detectedFaces!.first;
+      // Angle gating for better quality
+      final yaw = face.headEulerAngleY ?? 0.0;
+      final roll = face.headEulerAngleZ ?? 0.0;
+      final pitch = face.headEulerAngleX ?? 0.0;
+      const maxYaw = 25.0, maxRoll = 20.0, maxPitch = 25.0;
+      if (yaw.abs() > maxYaw || roll.abs() > maxRoll || pitch.abs() > maxPitch) {
+        setState(() {
+          _isLoading = false;
+          _statusMessage = 'Sudut wajah terlalu miring (yaw=$yaw, roll=$roll, pitch=$pitch). Gunakan gambar lain.';
+        });
+        return;
+      }
       final imgBytes = await _selectedImage!.readAsBytes();
       final decoded = await _decodeUiImage(imgBytes);
 
@@ -345,6 +294,7 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
         _selectedImage = null;
         _detectedFaces = null;
         _nameController.clear();
+        
       });
 
       // Show success dialog
@@ -448,7 +398,6 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
     _faceDetector.close();
     _faceNet.close();
     _nameController.dispose();
-    _cameraController?.dispose();
     super.dispose();
   }
 
@@ -484,6 +433,11 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                       ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Backend: ${_faceNet.accelerationMode.toString().split('.').last.toUpperCase()}',
+                      style: TextStyle(fontSize: 12, color: Colors.grey[700]),
                     ),
                     if (_isLoading) ...[
 
@@ -525,80 +479,13 @@ class _FaceRegistrationViewState extends State<FaceRegistrationView> {
                     ),
                   ),
                 ),
+                // Live camera button removed
               ],
             ),
 
             SizedBox(height: 16),
 
-            // Live Camera Preview
-             if (_showCamera && _isCameraInitialized) ...[
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Live Camera',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Container(
-                        height: 300,
-                        width: double.infinity,
-                        child: Stack(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: AspectRatio(
-                                aspectRatio: _cameraController!.value.aspectRatio,
-                                child: CameraPreview(_cameraController!),
-                              ),
-                            ),
-                            if (_detectedFaces != null && _detectedFaces!.isNotEmpty && _imageSize != null)
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  painter: FaceDetectorPainter(
-                                    _detectedFaces!,
-                                    _imageSize!,
-                                    InputImageRotation.rotation0deg,
-                                    _cameraController!.description.lensDirection,
-                                  ),
-                                ),
-                              ),
-                            Positioned(
-                              bottom: 20,
-                              left: 0,
-                              right: 0,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                children: [
-                                  FloatingActionButton(
-                                    heroTag: "detect",
-                                    onPressed: _detectFacesFromCamera,
-                                    backgroundColor: Colors.blue,
-                                    child: Icon(Icons.face_retouching_natural),
-                                  ),
-                                  FloatingActionButton(
-                                    heroTag: "capture",
-                                    onPressed: _captureFromEmbeddedCamera,
-                                    backgroundColor: Colors.green,
-                                    child: Icon(Icons.camera),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(height: 16),
-             ] else if (_selectedImage != null) ...[
+            if (_selectedImage != null) ...[
               Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),

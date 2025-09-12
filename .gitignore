@@ -49,4 +49,4 @@ app.*.map.json
 build
 
 # Generated files
-*.g.dart
+# *.g.dart

@@ -15,6 +15,7 @@ class FaceNetService {
   // Track model path and acceleration mode
   String? _modelAssetPath;
   AccelerationMode _mode = AccelerationMode.cpu;
+  AccelerationMode get accelerationMode => _mode;
 
   // Toggle to enable/disable Android GPU delegate usage.
   // Some devices/models are not compatible and cause runtime errors.
