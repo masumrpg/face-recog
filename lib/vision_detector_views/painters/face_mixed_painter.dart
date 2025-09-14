@@ -64,7 +64,7 @@ class FaceMixedPainter extends CustomPainter {
       if (labelX < 0) adjLabelX = 8; else if (labelX + labelPainter.width > size.width) adjLabelX = size.width - labelPainter.width - 8;
       final Rect labelRect = Rect.fromLTWH(adjLabelX - 8, adjLabelY - 6, labelPainter.width + 16, labelPainter.height + 12);
       final RRect labelRRect = RRect.fromRectAndRadius(labelRect, const Radius.circular(6));
-      final Paint labelBg = Paint()..color = (isRecognized ? Colors.green : Colors.red).withOpacity(0.9);
+      final Paint labelBg = Paint()..color = (isRecognized ? Colors.green : Colors.red).withValues(alpha: 0.9);
       final Paint labelBorder = Paint()
         ..color = isRecognized ? Colors.green : Colors.red
         ..style = PaintingStyle.stroke

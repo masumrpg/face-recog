@@ -27,7 +27,7 @@ class FaceRecognitionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     for (final result in results) {
       final bool isRecognized = result.label != 'Unknown' && result.label.isNotEmpty;
-      
+
       // Calculate face rectangle
       final left = translateX(
         result.face.boundingBox.left,
@@ -59,13 +59,13 @@ class FaceRecognitionPainter extends CustomPainter {
       );
 
       final Rect faceRect = Rect.fromLTRB(left, top, right, bottom);
-      
+
       // Draw bounding box with enhanced styling
       _drawBoundingBox(canvas, faceRect, isRecognized);
-      
+
       // Draw label with background
       _drawLabel(canvas, faceRect, result.label, isRecognized);
-      
+
       // Draw confidence indicator for recognized faces
       if (isRecognized) {
         _drawConfidenceIndicator(canvas, faceRect);
@@ -106,10 +106,10 @@ class FaceRecognitionPainter extends CustomPainter {
     // Calculate label position (centered above the face rectangle)
     final double labelX = rect.left + (rect.width - textPainter.width) / 2;
     final double labelY = rect.top - textPainter.height - 12;
-    
+
     // Ensure label stays within screen bounds with minimal adjustment
     final double adjustedLabelY = labelY < 0 ? rect.bottom + 8 : labelY;
-    
+
     // Only adjust X position if label would go completely off screen
     double adjustedLabelX = labelX;
     if (labelX < 0) {
@@ -117,7 +117,7 @@ class FaceRecognitionPainter extends CustomPainter {
     } else if (labelX + textPainter.width > imageSize.width) {
       adjustedLabelX = imageSize.width - textPainter.width - 8;
     }
-    
+
     final Rect labelRect = Rect.fromLTWH(
       adjustedLabelX - 8,
       adjustedLabelY - 6,
@@ -127,7 +127,8 @@ class FaceRecognitionPainter extends CustomPainter {
 
     // Draw label background
     final Paint labelBackgroundPaint = Paint()
-      ..color = (isRecognized ? Colors.green : Colors.red).withOpacity(0.9)
+      ..color =
+          (isRecognized ? Colors.green : Colors.red).withValues(alpha: 0.9)
       ..style = PaintingStyle.fill;
 
     final RRect labelRRect = RRect.fromRectAndRadius(
@@ -174,7 +175,7 @@ class FaceRecognitionPainter extends CustomPainter {
     checkPath.moveTo(rect.right - 19, rect.top + 15);
     checkPath.lineTo(rect.right - 15, rect.top + 19);
     checkPath.lineTo(rect.right - 11, rect.top + 11);
-    
+
     canvas.drawPath(checkPath, checkPaint);
   }
 
