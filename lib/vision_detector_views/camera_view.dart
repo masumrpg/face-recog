@@ -12,20 +12,24 @@ class CameraView extends StatefulWidget {
       {Key? key,
       required this.customPaint,
       required this.onImage,
+      this.infoText,
       this.onCameraFeedReady,
       this.onDetectorViewModeChanged,
       this.onCameraLensDirectionChanged,
       this.initialCameraLensDirection = CameraLensDirection.back,
-      this.onImageWithCameraImage})
+      this.onImageWithCameraImage,
+      this.overlayWidgets})
       : super(key: key);
 
   final CustomPaint? customPaint;
   final Function(InputImage inputImage) onImage;
+  final String? infoText;
   final Function(InputImage inputImage, CameraImage cameraImage)? onImageWithCameraImage;
   final VoidCallback? onCameraFeedReady;
   final VoidCallback? onDetectorViewModeChanged;
   final Function(CameraLensDirection direction)? onCameraLensDirectionChanged;
   final CameraLensDirection initialCameraLensDirection;
+  final List<Widget>? overlayWidgets;
 
   @override
   State<CameraView> createState() => _CameraViewState();
@@ -102,6 +106,9 @@ class _CameraViewState extends State<CameraView> {
           _detectionViewModeToggle(),
           _zoomControl(),
           _exposureControl(),
+          // Custom overlay widgets (e.g., toggles) from caller
+          if (widget.overlayWidgets != null) ...widget.overlayWidgets!,
+          if ((widget.infoText ?? '').isNotEmpty) _infoOverlay(),
         ],
       ),
     );
@@ -121,6 +128,25 @@ class _CameraViewState extends State<CameraView> {
               Icons.arrow_back_ios_outlined,
               size: 20,
             ),
+          ),
+        ),
+      );
+
+  Widget _infoOverlay() => Positioned(
+        bottom: 72,
+        left: 8,
+        right: 120, // leave space for right-side buttons
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(
+            widget.infoText ?? '',
+            style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.2),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       );

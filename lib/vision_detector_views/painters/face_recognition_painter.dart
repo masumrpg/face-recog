@@ -127,7 +127,7 @@ class FaceRecognitionPainter extends CustomPainter {
 
     // Draw label background
     final Paint labelBackgroundPaint = Paint()
-      ..color = (isRecognized ? Colors.green : Colors.red).withValues(alpha: 0.9)
+      ..color = (isRecognized ? Colors.green : Colors.red).withOpacity(0.9)
       ..style = PaintingStyle.fill;
 
     final RRect labelRRect = RRect.fromRectAndRadius(

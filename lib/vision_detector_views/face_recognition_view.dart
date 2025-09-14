@@ -214,7 +214,6 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
 
     _lastProcessTime = now;
     _isBusy = true;
-    setState(() => _text = '');
 
     try {
       final faces = await _faceDetector.processImage(inputImage);
@@ -228,7 +227,15 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
       final rgbInfo = ImageUtils.cameraImageToRgb(cameraImage, rotation);
 
       final List<RecognitionResult> results = [];
-      for (final f in faces) {
+      // Only keep a single face (largest) if multiple detected
+      List<Face> oneFace = faces;
+      if (faces.length > 1) {
+        oneFace = [
+          faces.reduce((a, b) =>
+              (a.boundingBox.width * a.boundingBox.height) >= (b.boundingBox.width * b.boundingBox.height) ? a : b)
+        ];
+      }
+      for (final f in oneFace) {
         // Angle gating menggunakan Euler angles dari ML Kit
         final yaw = f.headEulerAngleY ?? 0.0;   // kiri/kanan
         final roll = f.headEulerAngleZ ?? 0.0;  // miring samping
@@ -293,32 +300,38 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
             .add(RecognitionResult(face: f, label: label, distance: cosDist));
       }
 
-      if (faces.isNotEmpty) {
-        _customPaint = CustomPaint(
-          painter: FaceRecognitionPainter(
-            results,
-            meta.size,
-            rotation,
-            _cameraLensDirection,
-          ),
+      if (oneFace.isNotEmpty) {
+        final newPainter = FaceRecognitionPainter(
+          results,
+          meta.size,
+          rotation,
+          _cameraLensDirection,
         );
-        
-        // Update text with recognition results
-         final recognizedFaces = results.where((r) => r.label != 'Unknown').length;
-         final totalFaces = results.length;
-         final backend = _faceNet.accelerationMode.toString().split('.').last.toUpperCase();
-         _text = 'Faces: $totalFaces, Recognized: $recognizedFaces, Backend: $backend';
-
-         if (recognizedFaces > 0) {
-           final names = results
-               .where((r) => r.label != 'Unknown')
-               .map((r) => '${r.label} (${(100 - r.distance * 50).round()}%)')
-               .join(', ');
-           _text = (_text ?? '') + '\n$names';
-         }
+        // Build text
+        final recognizedFaces = results.where((r) => r.label != 'Unknown').length;
+        final totalFaces = results.length;
+        final backend = _faceNet.accelerationMode.toString().split('.').last.toUpperCase();
+        String newText = 'Faces: $totalFaces, Recognized: $recognizedFaces, Backend: $backend';
+        if (recognizedFaces > 0) {
+          final names = results
+              .where((r) => r.label != 'Unknown')
+              .map((r) => '${r.label} (${(100 - r.distance * 50).round()}%)')
+              .join(', ');
+          newText = '$newText\n$names';
+        }
+        if (mounted) {
+          setState(() {
+            _customPaint = CustomPaint(painter: newPainter);
+            _text = newText;
+          });
+        }
       } else {
-        _customPaint = null;
-        _text = 'No faces detected';
+        if (mounted) {
+          setState(() {
+            _customPaint = null;
+            _text = 'No faces detected';
+          });
+        }
       }
     } catch (e) {
       // Handle memory errors gracefully
@@ -329,11 +342,14 @@ class _FaceRecognitionViewState extends State<FaceRecognitionView> {
       } else {
         _text = 'Processing error: $e';
       }
-      _customPaint = null;
+      if (mounted) {
+        setState(() {
+          _customPaint = null;
+        });
+      }
     }
 
     _isBusy = false;
-    if (mounted) setState(() {});
   }
 
 

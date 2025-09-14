@@ -50,18 +50,26 @@ class _FaceDetectorViewState extends State<FaceDetectorView> {
       _text = '';
     });
     final faces = await _faceDetector.processImage(inputImage);
+    // Only keep a single face (largest) if multiple detected
+    List<Face> oneFace = faces;
+    if (faces.length > 1) {
+      oneFace = [
+        faces.reduce((a, b) =>
+            (a.boundingBox.width * a.boundingBox.height) >= (b.boundingBox.width * b.boundingBox.height) ? a : b)
+      ];
+    }
     if (inputImage.metadata?.size != null &&
         inputImage.metadata?.rotation != null) {
       final painter = FaceDetectorPainter(
-        faces,
+        oneFace,
         inputImage.metadata!.size,
         inputImage.metadata!.rotation,
         _cameraLensDirection,
       );
       _customPaint = CustomPaint(painter: painter);
     } else {
-      String text = 'Faces found: ${faces.length}\n\n';
-      for (final face in faces) {
+      String text = 'Faces found: ${oneFace.length}\n\n';
+      for (final face in oneFace) {
         text += 'face: ${face.boundingBox}\n\n';
       }
       _text = text;

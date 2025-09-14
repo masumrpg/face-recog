@@ -20,6 +20,7 @@ class DetectorView extends StatefulWidget {
     this.onDetectorViewModeChanged,
     this.onCameraLensDirectionChanged,
     this.onImageWithCameraImage,
+    this.overlayWidgets,
   }) : super(key: key);
 
   final String title;
@@ -32,6 +33,7 @@ class DetectorView extends StatefulWidget {
   final Function(DetectorViewMode mode)? onDetectorViewModeChanged;
   final Function(CameraLensDirection direction)? onCameraLensDirectionChanged;
   final CameraLensDirection initialCameraLensDirection;
+  final List<Widget>? overlayWidgets;
 
   @override
   State<DetectorView> createState() => _DetectorViewState();
@@ -52,11 +54,13 @@ class _DetectorViewState extends State<DetectorView> {
         ? CameraView(
             customPaint: widget.customPaint,
             onImage: widget.onImage,
+            infoText: widget.text,
             onImageWithCameraImage: widget.onImageWithCameraImage,
             onCameraFeedReady: widget.onCameraFeedReady,
             onDetectorViewModeChanged: _onDetectorViewModeChanged,
             initialCameraLensDirection: widget.initialCameraLensDirection,
             onCameraLensDirectionChanged: widget.onCameraLensDirectionChanged,
+            overlayWidgets: widget.overlayWidgets,
           )
         : GalleryView(
             title: widget.title,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'vision_detector_views/face_detector_view.dart';
 import 'vision_detector_views/face_recognition_view.dart';
 import 'vision_detector_views/face_registration_view.dart';
+import 'vision_detector_views/face_mixed_view.dart';
 import 'services/face_storage_service.dart';
 
 Future<void> main() async {
@@ -42,6 +43,7 @@ class _HomeState extends State<Home> {
     FaceDetectorView(),
     FaceRecognitionView(),
     FaceRegistrationView(),
+    FaceMixedView(),
   ];
 
   final List<String> _titles = [
@@ -49,6 +51,7 @@ class _HomeState extends State<Home> {
     'Face Detection',
     'Face Recognition',
     'Face Registration',
+    'Mixed: Detect + Recognize',
   ];
 
   void _onMenuSelected(int index) {
@@ -161,6 +164,19 @@ class _HomeState extends State<Home> {
               selected: _selectedIndex == 3,
               onTap: () => _onMenuSelected(3),
             ),
+            ListTile(
+              leading: Icon(Icons.layers, color: _selectedIndex == 4 ? Colors.blue : null),
+              title: Text(
+                'Mixed: Detect + Recognize',
+                style: TextStyle(
+                  fontWeight: _selectedIndex == 4 ? FontWeight.bold : FontWeight.normal,
+                  color: _selectedIndex == 4 ? Colors.blue : null,
+                ),
+              ),
+              subtitle: Text('Detect, recognize + overlay liveness'),
+              selected: _selectedIndex == 4,
+              onTap: () => _onMenuSelected(4),
+            ),
             Divider(),
             ListTile(
               leading: Icon(Icons.info_outline),
@@ -247,6 +263,7 @@ class HomeContent extends StatelessWidget {
                 CustomCard('Face Detection', FaceDetectorView()),
                 CustomCard('Face Recognition', FaceRecognitionView()),
                 CustomCard('Face Registration', FaceRegistrationView()),
+                CustomCard('Mixed: Detect + Recognize', FaceMixedView()),
                 SizedBox(height: 20),
               ],
             ),
