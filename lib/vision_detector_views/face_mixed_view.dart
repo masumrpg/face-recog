@@ -27,6 +27,7 @@ class _FaceMixedViewState extends State<FaceMixedView> {
   var _cameraLensDirection = CameraLensDirection.front;
   bool _livenessOn = false;
   bool _detectorInitialized = false;
+  bool _blinkOn = false;
 
   // Recognition gallery
   final Map<String, List<double>> _gallery = {};
@@ -68,6 +69,7 @@ class _FaceMixedViewState extends State<FaceMixedView> {
         performanceMode: _livenessOn
             ? FaceDetectorMode.accurate
             : FaceDetectorMode.fast,
+        enableClassification: _blinkOn,
       ),
     );
     _detectorInitialized = true;
@@ -88,6 +90,23 @@ class _FaceMixedViewState extends State<FaceMixedView> {
       setState(() {
         _customPaint = null;
         _text = _livenessOn ? 'Liveness: ON' : 'Liveness: OFF';
+      });
+    }
+  }
+
+  Future<void> _recreateDetectorForBlink(bool newState) async {
+    try {
+      if (_detectorInitialized) {
+        await _faceDetector.close();
+      }
+    } catch (_) {}
+    _blinkOn = newState;
+    _createDetector();
+    _isBusy = false;
+    if (mounted) {
+      setState(() {
+        _customPaint = null;
+        _text = _blinkOn ? 'Blink: ON' : 'Blink: OFF';
       });
     }
   }
@@ -137,6 +156,20 @@ class _FaceMixedViewState extends State<FaceMixedView> {
             },
             icon: Icon(_livenessOn ? Icons.motion_photos_paused : Icons.motion_photos_on),
             label: Text(_livenessOn ? 'Liveness ON' : 'Liveness OFF'),
+          ),
+        ),
+        Positioned(
+          bottom: 140,
+          left: 12,
+          child: FloatingActionButton.extended(
+            heroTag: Object(),
+            backgroundColor: Colors.black54,
+            onPressed: () async {
+              final newState = !_blinkOn;
+              await _recreateDetectorForBlink(newState);
+            },
+            icon: Icon(_blinkOn ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            label: Text(_blinkOn ? 'Blink ON' : 'Blink OFF'),
           ),
         ),
       ],
@@ -212,6 +245,7 @@ class _FaceMixedViewState extends State<FaceMixedView> {
           rotation,
           _cameraLensDirection,
           showLiveness: _livenessOn,
+          showBlink: _blinkOn,
         );
         final newPaint = CustomPaint(painter: painter);
         final recognized = results.where((r) => r.label != 'Unknown').length;

@@ -19,7 +19,7 @@ class FaceMixedPainter extends CustomPainter {
     this.imageSize,
     this.rotation,
     this.cameraLensDirection,
-    {required this.showLiveness}
+      {required this.showLiveness, required this.showBlink}
   );
 
   final List<MixedRecognitionResult> results;
@@ -27,6 +27,7 @@ class FaceMixedPainter extends CustomPainter {
   final InputImageRotation rotation;
   final CameraLensDirection cameraLensDirection;
   final bool showLiveness;
+  final bool showBlink;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -88,6 +89,29 @@ class FaceMixedPainter extends CustomPainter {
         final double mouthY = (faceRect.bottom + 6)
             .clamp(6.0, size.height - mouthPainter.height - 6.0);
         mouthPainter.paint(canvas, Offset(mouthX, mouthY));
+      }
+
+      // Blink: eye open/closed status (optional, independent of liveness)
+      if (showBlink) {
+        final eyesOpen = _areEyesOpen(face);
+        final String eyeText = eyesOpen ? 'Eyes: Open' : 'Eyes: Closed';
+        final Color eyeColor = eyesOpen ? Colors.green : Colors.red;
+        final TextPainter eyePainter = TextPainter(
+          text: TextSpan(
+              text: eyeText,
+              style: TextStyle(
+                  color: eyeColor, fontWeight: FontWeight.w600, fontSize: 14)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final double eyeX =
+            (faceRect.left + (faceRect.width - eyePainter.width) / 2)
+                .clamp(6.0, size.width - eyePainter.width - 6.0);
+        // Place above mouth (or slightly above bottom of box if mouth not drawn)
+        final double baselineY = (faceRect.bottom + 6);
+        final double eyeY =
+            (baselineY + (showLiveness ? (4 + eyePainter.height) : 0))
+                .clamp(6.0, size.height - eyePainter.height - 6.0);
+        eyePainter.paint(canvas, Offset(eyeX, eyeY));
       }
 
       // Confidence indicator when recognized
@@ -178,7 +202,17 @@ class FaceMixedPainter extends CustomPainter {
   bool shouldRepaint(covariant FaceMixedPainter oldDelegate) {
     return oldDelegate.imageSize != imageSize ||
         oldDelegate.results != results ||
-        oldDelegate.showLiveness != showLiveness;
+        oldDelegate.showLiveness != showLiveness ||
+        oldDelegate.showBlink != showBlink;
+  }
+
+  // Determine open eyes via classification probabilities
+  bool _areEyesOpen(Face face) {
+    final l = face.leftEyeOpenProbability;
+    final r = face.rightEyeOpenProbability;
+    if (l == null || r == null) return true; // if unknown, assume open
+    const double th = 0.3; // < 0.3 considered closed
+    return (l > th) && (r > th);
   }
 }
 
