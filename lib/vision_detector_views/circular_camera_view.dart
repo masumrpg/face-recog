@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_commons/google_mlkit_commons.dart';
 
-
 // How the camera preview fits inside the circular viewport
 enum CameraPreviewMode {
   // Fill circle, preserve aspect ratio, uniform crop (professional look)
@@ -31,14 +30,16 @@ class CircularCameraView extends StatefulWidget {
     this.overlayWidgets,
     this.progress = 0.0,
     this.instructionText = 'Kedip Mata',
-    this.previewMode = CameraPreviewMode.cover,
-    this.diameter = 320.0,
+    this.previewMode =
+        CameraPreviewMode.fillCircle, // Changed to contain for no crop
+    this.diameter = 400.0, // Increased diameter
   }) : super(key: key);
 
   final CustomPaint? customPaint;
   final Function(InputImage inputImage) onImage;
   final String? infoText;
-  final Function(InputImage inputImage, CameraImage cameraImage)? onImageWithCameraImage;
+  final Function(InputImage inputImage, CameraImage cameraImage)?
+      onImageWithCameraImage;
   final VoidCallback? onCameraFeedReady;
   final VoidCallback? onDetectorViewModeChanged;
   final Function(CameraLensDirection direction)? onCameraLensDirectionChanged;
@@ -83,7 +84,6 @@ class _CircularCameraViewState extends State<CircularCameraView> {
 
   @override
   void dispose() {
-    // Do not use async here. Call super.dispose() synchronously.
     _stopLiveFeed();
     super.dispose();
   }
@@ -101,7 +101,8 @@ class _CircularCameraViewState extends State<CircularCameraView> {
       return Container(
         color: Colors.white,
         child: Center(
-          child: Text('No cameras available', style: TextStyle(color: Colors.black)),
+          child: Text('No cameras available',
+              style: TextStyle(color: Colors.black)),
         ),
       );
     }
@@ -181,56 +182,7 @@ class _CircularCameraViewState extends State<CircularCameraView> {
                                   style: TextStyle(color: Colors.black),
                                 ),
                               )
-                            : Builder(builder: (context) {
-                                final ar = _controller?.value.aspectRatio ?? 1.0; // width/height
-                                switch (widget.previewMode) {
-                                  case CameraPreviewMode.cover:
-                                    return FittedBox(
-                                      fit: BoxFit.cover,
-                                      alignment: Alignment.center,
-                                      child: SizedBox(
-                                        width: (widget.diameter - 16) * ar,
-                                        height: (widget.diameter - 16),
-                                        child: CameraPreview(
-                                          _controller!,
-                                          child: widget.customPaint,
-                                        ),
-                                      ),
-                                    );
-                                  case CameraPreviewMode.contain:
-                                    return FittedBox(
-                                      fit: BoxFit.contain,
-                                      alignment: Alignment.center,
-                                      child: SizedBox(
-                                        width: (widget.diameter - 16) * ar,
-                                        height: (widget.diameter - 16),
-                                        child: CameraPreview(
-                                          _controller!,
-                                          child: widget.customPaint,
-                                        ),
-                                      ),
-                                    );
-                                  case CameraPreviewMode.fillCircle:
-                                  default:
-                                    // Fill circle cleanly: preserve AR, uniform crop, no letterbox
-                                    final scale = ar < 1 ? 1 / ar : ar;
-                                    return AspectRatio(
-                                      aspectRatio: 1,
-                                      child: Transform.scale(
-                                        scale: scale,
-                                        child: Center(
-                                          child: AspectRatio(
-                                            aspectRatio: ar,
-                                            child: CameraPreview(
-                                              _controller!,
-                                              child: widget.customPaint,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                }
-                              }),
+                            : _buildCameraPreview(),
                       ),
                     ),
                   ),
@@ -301,7 +253,8 @@ class _CircularCameraViewState extends State<CircularCameraView> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Text(
                 widget.infoText ?? '',
-                style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.2),
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 13, height: 1.2),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -311,22 +264,111 @@ class _CircularCameraViewState extends State<CircularCameraView> {
     );
   }
 
+  Widget _buildCameraPreview() {
+    final aspectRatio = _controller?.value.aspectRatio ?? 1.0;
+    final circleSize = widget.diameter - 16;
+
+    switch (widget.previewMode) {
+      case CameraPreviewMode.cover:
+        return _buildCoverPreview(aspectRatio, circleSize);
+      case CameraPreviewMode.contain:
+        return _buildContainPreview(aspectRatio, circleSize);
+      case CameraPreviewMode.fillCircle:
+      default:
+        return _buildFillCirclePreview(aspectRatio, circleSize);
+    }
+  }
+
+  Widget _buildCoverPreview(double aspectRatio, double circleSize) {
+    return OverflowBox(
+      maxWidth: double.infinity,
+      maxHeight: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: circleSize,
+          height: circleSize / aspectRatio,
+          child: CameraPreview(
+            _controller!,
+            child: widget.customPaint,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContainPreview(double aspectRatio, double circleSize) {
+    // Show camera with its natural aspect ratio, no cropping
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: CameraPreview(
+          _controller!,
+          child: widget.customPaint,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFillCirclePreview(double aspectRatio, double circleSize) {
+    // Calculate scale to fill circle while maintaining aspect ratio
+    double scaleX, scaleY, finalScale;
+
+    if (aspectRatio > 1) {
+      // Landscape camera (width > height)
+      scaleX = 1.0;
+      scaleY = aspectRatio;
+      finalScale = math.max(scaleX, scaleY);
+    } else {
+      // Portrait camera (height > width) or square
+      scaleX = 1.0 / aspectRatio;
+      scaleY = 1.0;
+      finalScale = math.max(scaleX, scaleY);
+    }
+
+    return Center(
+      child: SizedBox(
+        width: circleSize,
+        height: circleSize,
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          child: Transform.scale(
+            scale: finalScale,
+            child: SizedBox(
+              width: circleSize / finalScale,
+              height: circleSize / finalScale,
+              child: AspectRatio(
+                aspectRatio: aspectRatio,
+                child: CameraPreview(
+                  _controller!,
+                  child: widget.customPaint,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future _startLiveFeed() async {
     try {
       final camera = _cameras[_cameraIndex];
       _controller = CameraController(
         camera,
-        // Keep a balanced resolution for stability and speed
         ResolutionPreset.high,
         enableAudio: false,
-        imageFormatGroup:
-            Platform.isAndroid ? ImageFormatGroup.nv21 : ImageFormatGroup.bgra8888,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888,
       );
       await _controller?.initialize();
       if (!mounted) {
         return;
       }
       await _controller?.startImageStream(_processCameraImage);
+
       // Notify listeners
       if (widget.onCameraFeedReady != null) {
         widget.onCameraFeedReady!();
@@ -373,7 +415,9 @@ class _CircularCameraViewState extends State<CircularCameraView> {
 
   Future<void> _processCameraImage(CameraImage image) async {
     try {
-      if (!mounted || _controller == null || !_controller!.value.isInitialized) {
+      if (!mounted ||
+          _controller == null ||
+          !_controller!.value.isInitialized) {
         return;
       }
       final inputImage = _inputImageFromCameraImage(image);
@@ -396,7 +440,7 @@ class _CircularCameraViewState extends State<CircularCameraView> {
 
   InputImage? _inputImageFromCameraImage(CameraImage image) {
     if (_controller == null) return null;
-    // Adopt the robust rotation/format handling used in CameraView
+
     final camera = _cameras[_cameraIndex];
     final sensorOrientation = camera.sensorOrientation;
 
@@ -404,12 +448,14 @@ class _CircularCameraViewState extends State<CircularCameraView> {
     if (Platform.isIOS) {
       rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
     } else if (Platform.isAndroid) {
-      var rotationCompensation = _orientations[_controller!.value.deviceOrientation];
+      var rotationCompensation =
+          _orientations[_controller!.value.deviceOrientation];
       if (rotationCompensation == null) return null;
       if (camera.lensDirection == CameraLensDirection.front) {
         rotationCompensation = (sensorOrientation + rotationCompensation) % 360;
       } else {
-        rotationCompensation = (sensorOrientation - rotationCompensation + 360) % 360;
+        rotationCompensation =
+            (sensorOrientation - rotationCompensation + 360) % 360;
       }
       rotation = InputImageRotationValue.fromRawValue(rotationCompensation);
     }
@@ -456,7 +502,7 @@ class CircularProgressPainter extends CustomPainter {
 
     // Background circle
     final backgroundPaint = Paint()
-      ..color = Colors.grey.withOpacity(0.3)
+      ..color = Colors.grey.withValues(alpha: .3)
       ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(center, radius, backgroundPaint);
