@@ -277,7 +277,7 @@ class _FaceFullscreenLivenessViewState extends State<FaceFullscreenLivenessView>
 
         // Skip too small faces
         final faceArea = face.boundingBox.width * face.boundingBox.height;
-        if (faceArea < 1000) {
+        if (faceArea < 400) {
           _isBusy = false;
           return;
         }
@@ -300,7 +300,7 @@ class _FaceFullscreenLivenessViewState extends State<FaceFullscreenLivenessView>
         final cropped = ImageUtils.cropRgb(rgbInfo.rgb, rgbInfo.width, rgbInfo.height, crop);
         final emb = await _faceNet.embedFromRgb(cropped.rgb, cropped.width, cropped.height);
 
-        final label = _nearestLabel(_gallery, emb, threshold: 0.6);
+        final label = _nearestLabel(_gallery, emb, threshold: 0.7);
         final isRecognized = label != 'Unknown';
 
         if (isRecognized && !_faceRecognized) {
@@ -383,7 +383,7 @@ class _FaceFullscreenLivenessViewState extends State<FaceFullscreenLivenessView>
     _isBusy = false;
   }
 
-  String _nearestLabel(Map<String, List<double>> gallery, List<double> emb, {double threshold = 0.6}) {
+  String _nearestLabel(Map<String, List<double>> gallery, List<double> emb, {double threshold = 0.7}) {
     if (gallery.isEmpty) return 'Unknown';
     String best = 'Unknown';
     double bestDist = double.infinity;

@@ -89,7 +89,7 @@ class FaceLivenessPainter extends CustomPainter {
       labelPainter.height + 12,
     );
     final RRect labelRRect = RRect.fromRectAndRadius(labelRect, const Radius.circular(6));
-    final Paint labelBg = Paint()..color = boxColor.withOpacity(0.9);
+    final Paint labelBg = Paint()..color = boxColor.withValues(alpha: 0.9);
     final Paint labelBorder = Paint()
       ..color = boxColor
       ..style = PaintingStyle.stroke
@@ -125,7 +125,7 @@ class FaceLivenessPainter extends CustomPainter {
       ..color = blinkDetected ? Colors.green : (currentStep == 1 ? Colors.orange : Colors.grey)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(step1X, indicatorY), 12, step1Paint);
-    
+
     final TextPainter step1Text = TextPainter(
       text: TextSpan(
         text: '1',
@@ -144,7 +144,7 @@ class FaceLivenessPainter extends CustomPainter {
       ..color = mouthOpenDetected ? Colors.green : (currentStep == 2 ? Colors.blue : Colors.grey)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(step2X, indicatorY), 12, step2Paint);
-    
+
     final TextPainter step2Text = TextPainter(
       text: TextSpan(
         text: '2',
@@ -171,7 +171,7 @@ class FaceLivenessPainter extends CustomPainter {
       final eyesOpen = _areEyesOpen(face);
       final String eyeText = eyesOpen ? 'Mata Terbuka' : 'Mata Tertutup';
       final Color eyeColor = eyesOpen ? Colors.red : Colors.green;
-      
+
       final TextPainter eyePainter = TextPainter(
         text: TextSpan(
           text: eyeText,
@@ -183,12 +183,12 @@ class FaceLivenessPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      
+
       final double eyeX = (faceRect.left + (faceRect.width - eyePainter.width) / 2)
           .clamp(6.0, size.width - eyePainter.width - 6.0);
       final double eyeY = (faceRect.bottom + 60)
           .clamp(6.0, size.height - eyePainter.height - 6.0);
-      
+
       eyePainter.paint(canvas, Offset(eyeX, eyeY));
     }
 
@@ -197,7 +197,7 @@ class FaceLivenessPainter extends CustomPainter {
       final mouthOpen = _isMouthOpen(face);
       final String mouthText = mouthOpen ? 'Mulut Terbuka' : 'Mulut Tertutup';
       final Color mouthColor = mouthOpen ? Colors.green : Colors.red;
-      
+
       final TextPainter mouthPainter = TextPainter(
         text: TextSpan(
           text: mouthText,
@@ -209,12 +209,12 @@ class FaceLivenessPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      
+
       final double mouthX = (faceRect.left + (faceRect.width - mouthPainter.width) / 2)
           .clamp(6.0, size.width - mouthPainter.width - 6.0);
       final double mouthY = (faceRect.bottom + 60)
           .clamp(6.0, size.height - mouthPainter.height - 6.0);
-      
+
       mouthPainter.paint(canvas, Offset(mouthX, mouthY));
     }
   }
@@ -228,7 +228,7 @@ class FaceLivenessPainter extends CustomPainter {
     // Draw eye landmarks
     final leftEye = face.landmarks[FaceLandmarkType.leftEye];
     final rightEye = face.landmarks[FaceLandmarkType.rightEye];
-    
+
     if (leftEye?.position != null) {
       canvas.drawCircle(
         Offset(
@@ -239,7 +239,7 @@ class FaceLivenessPainter extends CustomPainter {
         landmarkPaint,
       );
     }
-    
+
     if (rightEye?.position != null) {
       canvas.drawCircle(
         Offset(
@@ -255,7 +255,7 @@ class FaceLivenessPainter extends CustomPainter {
     final bottomMouth = face.landmarks[FaceLandmarkType.bottomMouth];
     final leftMouth = face.landmarks[FaceLandmarkType.leftMouth];
     final rightMouth = face.landmarks[FaceLandmarkType.rightMouth];
-    
+
     if (bottomMouth?.position != null) {
       canvas.drawCircle(
         Offset(
@@ -266,7 +266,7 @@ class FaceLivenessPainter extends CustomPainter {
         landmarkPaint,
       );
     }
-    
+
     if (leftMouth?.position != null) {
       canvas.drawCircle(
         Offset(
@@ -277,7 +277,7 @@ class FaceLivenessPainter extends CustomPainter {
         landmarkPaint,
       );
     }
-    
+
     if (rightMouth?.position != null) {
       canvas.drawCircle(
         Offset(
