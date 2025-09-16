@@ -4,6 +4,7 @@ import 'vision_detector_views/face_recognition_view.dart';
 import 'vision_detector_views/face_registration_view.dart';
 import 'vision_detector_views/face_mixed_view.dart';
 import 'vision_detector_views/face_liveness_view.dart';
+import 'vision_detector_views/face_fullscreen_liveness_view.dart';
 import 'services/face_storage_service.dart';
 
 Future<void> main() async {
@@ -46,6 +47,7 @@ class _HomeState extends State<Home> {
     FaceRegistrationView(),
     FaceMixedView(),
     FaceLivenessView(),
+    FaceFullscreenLivenessView(),
   ];
 
   final List<String> _titles = [
@@ -55,6 +57,7 @@ class _HomeState extends State<Home> {
     'Face Registration',
     'Mixed: Detect + Recognize',
     'Liveness Detection',
+    'Fullscreen Liveness',
   ];
 
   void _onMenuSelected(int index) {
@@ -193,6 +196,19 @@ class _HomeState extends State<Home> {
               selected: _selectedIndex == 5,
               onTap: () => _onMenuSelected(5),
             ),
+            ListTile(
+              leading: Icon(Icons.fullscreen, color: _selectedIndex == 6 ? Colors.blue : null),
+              title: Text(
+                'Fullscreen Liveness',
+                style: TextStyle(
+                  fontWeight: _selectedIndex == 6 ? FontWeight.bold : FontWeight.normal,
+                  color: _selectedIndex == 6 ? Colors.blue : null,
+                ),
+              ),
+              subtitle: Text('Fullscreen camera with circle overlay'),
+              selected: _selectedIndex == 6,
+              onTap: () => _onMenuSelected(6),
+            ),
             Divider(),
             ListTile(
               leading: Icon(Icons.info_outline),
@@ -281,6 +297,7 @@ class HomeContent extends StatelessWidget {
                 CustomCard('Face Registration', FaceRegistrationView()),
                 CustomCard('Mixed: Detect + Recognize', FaceMixedView()),
                 CustomCard('Liveness Detection', FaceLivenessView()),
+                CustomCard('FullScreen Live Detection', FaceFullscreenLivenessView()),
                 SizedBox(height: 20),
               ],
             ),
