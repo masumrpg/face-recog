@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'vision_detector_views/face_detector_view.dart';
-import 'vision_detector_views/face_recognition_view.dart';
 import 'vision_detector_views/face_registration_view.dart';
 import 'vision_detector_views/face_mixed_view.dart';
-import 'vision_detector_views/face_liveness_view.dart';
 import 'vision_detector_views/face_fullscreen_liveness_view.dart';
 import 'services/face_storage_service.dart';
 
@@ -42,11 +39,8 @@ class _HomeState extends State<Home> {
 
   final List<Widget> _pages = [
     HomeContent(),
-    FaceDetectorView(),
-    FaceRecognitionView(),
     FaceRegistrationView(),
     FaceMixedView(),
-    FaceLivenessView(),
     FaceFullscreenLivenessView(),
   ];
 
@@ -131,32 +125,6 @@ class _HomeState extends State<Home> {
               onTap: () => _onMenuSelected(0),
             ),
             Divider(),
-            ListTile(
-              leading: Icon(Icons.face_retouching_natural, color: _selectedIndex == 1 ? Colors.blue : null),
-              title: Text(
-                'Face Detection',
-                style: TextStyle(
-                  fontWeight: _selectedIndex == 1 ? FontWeight.bold : FontWeight.normal,
-                  color: _selectedIndex == 1 ? Colors.blue : null,
-                ),
-              ),
-              subtitle: Text('Detect faces in images'),
-              selected: _selectedIndex == 1,
-              onTap: () => _onMenuSelected(1),
-            ),
-            ListTile(
-              leading: Icon(Icons.face, color: _selectedIndex == 2 ? Colors.blue : null),
-              title: Text(
-                'Face Recognition',
-                style: TextStyle(
-                  fontWeight: _selectedIndex == 2 ? FontWeight.bold : FontWeight.normal,
-                  color: _selectedIndex == 2 ? Colors.blue : null,
-                ),
-              ),
-              subtitle: Text('Recognize registered faces'),
-              selected: _selectedIndex == 2,
-              onTap: () => _onMenuSelected(2),
-            ),
             ListTile(
               leading: Icon(Icons.person_add, color: _selectedIndex == 3 ? Colors.blue : null),
               title: Text(
@@ -292,11 +260,8 @@ class HomeContent extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 SizedBox(height: 32),
-                CustomCard('Face Detection', FaceDetectorView()),
-                CustomCard('Face Recognition', FaceRecognitionView()),
                 CustomCard('Face Registration', FaceRegistrationView()),
                 CustomCard('Mixed: Detect + Recognize', FaceMixedView()),
-                CustomCard('Liveness Detection', FaceLivenessView()),
                 CustomCard('FullScreen Live Detection', FaceFullscreenLivenessView()),
                 SizedBox(height: 20),
               ],
